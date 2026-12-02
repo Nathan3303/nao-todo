@@ -146,6 +146,29 @@
 - **运维事实（新增，跨批有效）**：`pnpm install` 会自动跑 `prepare: vp config`，1.x 会**往 `AGENTS.md` 追加 11 行**（`## Built-in Commands vs Scripts` + `## Tool Versions`）。⇒ ① 每次 install 后先看 `git status`；② 若这两节缺失，`guard:commit-scope` 会因「AGENTS.md 脏」阻断提交；③ ⛔ 不要为过 fmt 手工删这两节。
 - **`docs/` 下真 ` ```text ` 围栏准数（本批实测，一条命令口径）**：**138 处 / 56 文件**（本批新增 3 处 / 1 文件 ⇒ 改动前 **135 处 / 55 文件**，与 PM 实测一致；arch 报的 152/70 **口径不同**，不入账）。
 
+## 一之一三、机制 pin 升级：`nao-fleet` 0.40.0 → 0.42.0（`chore` · 2026-12-02）
+
+- **起因**：会话开机自检发现远端 `0.42.0` 已发布；用户 2026-12-02 批准升级（无人值守模式执行）。
+- **上游要点（`v0.41.0` / `v0.42.0`，均 MINOR、无破坏性）**：① 后端**自判**，不必再 `export NAO_TERMINAL=app`（有 `HERDR_ENV=1` ⇒ TUI，否则有 `HC_*` ⇒ 桌面版，两族都在时 TUI 优先）② **升级不再产生提交** —— `init` 建 `.pi/.gitignore` 挡住 pin 与入口，**已存在就不动**（内容不全也只在体检提示）③ herdr TUI **默认会话**下 `ensure` 不再报「会话名不可用」④ `check` 的「生效后端」行给出判定依据（显式设置 vs 自判）⑤ 工程口径同步（前后端共用默认口径；infra 卡补「默认拒绝 / 告警只写口径」两条）⑥ 入口检查不再误报历史归档里的旧路径。
+- **一次性两步迁移（0.42.0 发布说明要求）**：`npx nao-fleet init`（生成 `.pi/.gitignore`；已存在则跳过）+ `git rm --cached .pi/settings.json`（只移出索引，文件仍在本地）。
+- **本仓改动面（6 文件，零源码 / 零测试 / 零构建配置）**：`.pi/settings.json` 出库（本地 pin `0.40.0 → 0.42.0`，文件保留）· 删 `.agents/scripts/nao-fleet.sh`（119 行 shim）与 `.agents/.nao-version`（0.40.0 起废弃；工作区早前已删，本次一并提交）· `AGENTS.md`（pin 与入库面改口径 + 角色卡版本 PM v47 / qa v19 / arch v16 / rd-fe v18 / rd-be v17 / rd-infra v11 / uiux v7，清单项数实测未变 76/27/38/22/31/25）· `docs/reports/defect-pool.md`（**行尾被前序会话误改成 LF 的 550 行假 diff 修回 CRLF**；实内容 = `DEF-168` 一行 + 台账一行）· 本文件。
+- **裁定记录（PM 2026-12-02）**：上游「pin 不入库」与项目旧口径（pin = 唯一版本权威、入库）冲突。PM 先试图保留入库，但 `check` 会**每次**提示「`.pi/settings.json` 仍被 Git 跟踪（pin 属本机声明）」⇒ 决定**跟上游**；仓库内的机制版本权威改为 **`AGENTS.md` 机制段 + 本台账**两处同步，升级时两处都必须写（否则版本在仓内不可知）。
+- **门禁**：`./.pi/nao-fleet.sh check` rc=0（`roles=7 · files=76`；`.pi` 相关提示已消失）· `vp check` 0 error（见提交 PR）· 六守卫 rc=0 · 移动端红线 0 行 · 无全仓测试需求（零源码改动，仅文档 + 机制文件）。
+
+## 四、接续快照（PM 重开用 · 2026-11-24T09:25，2026-12-02 更新）
+
+- **批次终态**：main = **`dee59751`**，工作区除本文件外干净、无 stash、无打开中的 PR。`v1.22.2` 已发布（8 产物齐）· 走查 **W1–W5 + C1–C5 全过** · **`#391` 工具链升级已合并 `dee59751`**（`vite-plus 1.3.0` ⇒ `vitest 5.0.5` / `oxfmt 0.73` / `oxlint 1.88`；`guard:audit` **10 → 2**）· **`#406` 文档回写已合并 `b36da9fb`**。
+- **本文件是「已写未提交」**（= 本节 + 下条回填）。新 PM 首件事：把它折进**下一个任务 PR** 一并提交；⛔ 不为它单开文档 PR、⛔ 不要 `git checkout` 回退。它是 tracked 未暂存文件，会让 `guard:commit-scope` 对**他人**提交报阻断 ⇒ 下个任务提交前按既有纪律 `git stash push -m "T805 尾巴" -- docs/tasks-state.md`，或直接把本文件纳入该次 pathspec。
+- **台账回填（据实修正，勿单开 PR）**：§一之一二 第 2 行仍写「PR **#407**（Draft，未合并 —— 等 PM 授权）」⇒ 实际已 squash 合并 **`dee59751`**，main CI run **`45362989212`** 双 job 绿，分支本地/远端均已删。
+- **门禁现状（main `dee59751` 实测，1.3.0 下）**：`vp check` **0 error / 63 warning**（1655 文件）· 全仓 `vp test --run` **496 文件 / 4025 例 / 4019 通过 / 6 跳过 / 0 红** · 七守卫 rc=0 · `guard:audit` **advisory 2** · 移动端红线 **0 行**。
+- **待用户决策（无在制）**：① **`#376`** 仓储 `list()` 整表解密（P2；须先派 `arch-designer` 出方案，⛔ 不可直接派实现）② **`DEF-167`** 63 条 warning（25 条在 `packages/presentation-react`，移动端红线；到期 2026-12-31，三选一：修 web/presentation 侧 38 条 + 规则级豁免 / 续期 / 关闭该类规则）③ **`DEF-168` 依赖安全告警（2026-12-01 新增，已排下一批）**：用户已选**范围 A 止血** = `vite-plus` 1.3.0 → **1.5.1** + `cross-spawn` override **7.1.2**；`glob` / `minimatch` 两条 moderate 维持挂账（上游无解）。**门禁现状已变**：`pnpm run guard:audit` **exit 1**（`critical 1 · high 2 · moderate 3`）⇒ 上面「`guard:audit` advisory 2」是 2026-11-24 口径，**现已失效**；发版前必须先清 `DEF-168` 或显式放行。
+- **舰队会话**：`rd-fe` / `rd-infra` / `arch-designer` 已于 2026-11-24 09:24 由 PM 回收（`nao-fleet.sh close`，回收前三者均 `idle` 且已回终态回执）。nao-skills 的 5 个他仓会话（`pm(T555)` / `arch-designer(T564)` / `qa(563)` / `qa2(T564)` / `rd-infra(T564)`）**不归本仓回收**。
+- **角色卡版本**：pin 已 `0.30.0`（`16d59bd0` 入库）⇒ 新开会话加载 PM **v40** / arch v15 / rd-fe v14 / rd-infra v6 / uiux v4 / qa v17。**回收前的那些会话内存里仍是 0.26.0 旧卡** —— 这是今日两次跨仓误投（`arch-designer(T564)` 与 `qa(563)` 误投本仓 PM）的根因之一；新会话投递一律用**会话 id**，勿用裸名 `pm`。
+- **dev server**：`http://localhost:5173` 仍在跑（`setsid` 常驻，日志 `/tmp/webdev.log`），但进程启动于升级**前**、跑的是 `vite-plus-core@0.2.6` 二进制 ⇒ 要走查需先 `pkill -f 'pnpm dev'` 再按 §三 方式重启，否则看到的不是 1.3.0 下的构建。
+
+- **2026-12-02 追加**：机制 pin 已 `0.40.0 → 0.42.0`（见 §一之一三）⇒ **「pin 入库」旧口径作废**，机制版本权威 = `AGENTS.md` 机制段 + 本台账两处；`.pi/settings.json` 与入口软链均为本机声明，升级不再产生提交。角色卡已换 PM **v47** / rd-fe **v18** / rd-be **v17** / rd-infra **v11**（**本会话内存里仍是旧卡**，行为以新版为准须重开会话）。
+- **2026-12-02 队列（用户指定顺序）**：① 机制包提交（本节，进行中）② `DEF-168` 依赖安全止血（`vite-plus` → 1.5.1 + `cross-spawn` override 7.1.2，出 `guard:audit` 转绿）③ 其余（`#376` / `DEF-167` / Electron E2E）**做完 ①② 再由用户定**。用户已切到无人值守模式，直到其发消息。
+
 ## 二、上一批次终态
 
 - **✅ `v1.20.2` 已发布（2026-11-13，批次终态）**：发版 PR **#352** ⇒ squash **`787b301b`** · 注解 tag `v1.20.2` · Release 已发布（正文与 `docs/releases/v1.20.2.md` 归一化逐字一致 1924/1924）· 8 产物齐全 · 打包 run `43392992600` 四 job 全绿；版本 root/web/desktop **1.20.2** · `presentation` **0.12.0** · `shared` **1.6.0**。服务端无改动。
