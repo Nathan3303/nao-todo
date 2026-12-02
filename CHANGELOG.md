@@ -2,6 +2,15 @@
 
 本仓库为私有 monorepo（root `private: true`，内部依赖 `workspace:*`）。版本策略：功能批次 → minor（root 协同版本 + 实际变更包各自语义化 bump）；发布以注解 tag 记录。历史 PRD 明细见 [docs/prds/](docs/prds/)。
 
+## [v1.22.3] - 2026-12-02
+
+保养批：依赖安全清零 + 构建工具链升级（发版说明 `docs/releases/v1.22.3.md` · Issue #411 · PR #412）：
+
+- **依赖安全清零（#411）**：`pnpm audit` **27 → 0**（critical 1 · high 20 · moderate 6 全清）、`pnpm audit --prod` **3 → 0**、`guard:audit` exit 1 → exit 0（未上调阈值、未改判据）。手段 = catalog 抬 `vite-plus` 到 1.5.1 + 6 条 override（`cross-spawn 7.1.2` · `ws >=8.23.0` · `terser >=5.51.3` · `glob@13 → 14.0.7` · `minimatch 9/10 → 11.0.10` · `tar 8.0.4`）。唯一跨 major = `tar 7.5.22 → 8.0.4`，依据 = 三平台发版预演 run `46888317747` 三 build 全 success + 本地 `desktop:build` rc=0 + CDP 窗口存活；未验证面 = 签名 / 公证链路与 Release 端到端（本次发版首验，失败则 revert 并复开 `DEF-168`）。
+- **工具链（#391 / #407 → #411）**：`vite-plus` `0.2.6 → 1.3.0 → 1.5.1`（`vitest 4.1.10 → 5.0.5` · `oxfmt 0.60.0 → 0.73.0` · `oxlint 1.75.0 → 1.88.0`）；`vitest 5` 的 `clearMocks` 默认值翻转经 A/B 探针 + `clearMocks: false` 复跑全仓证明对本仓中性（逐项相同）⇒ 不加 v4 兼容垫片；1.x 配置迁移项 = 无。
+- **工程治理**：#410 机制 pin `0.40.0 → 0.42.0`（pin 与入口改为本机声明，`.pi/settings.json` 出库）· #414 / #416 `AGENTS.md` 去机制化并重排为项目自身口径 · #406 缺陷池与走查台账回写 · 移除已废弃 `.nao-migrated`。
+- **门禁**：`vp fmt --check` 2077 文件 0 待改 · `vp check` 0 error / 64 warning（`DEF-167` 挂账）· 全仓 `vp test --run` 496 文件 / 4025 例 / 4019 通过 / 6 跳过 / 0 红 · 七守卫 + `guard:audit` rc=0 · `webapp build` / `desktop:build` rc=0 · 移动端红线 0 行。
+
 ## [v1.22.2] - 2026-11-24
 
 走查修复批：搜索截止日筛选、归档任务只读、两处对齐（发版说明 `docs/releases/v1.22.2.md` · Issue #398 · PR #399 / #400 / #401）：

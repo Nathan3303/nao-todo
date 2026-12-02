@@ -166,6 +166,14 @@
 - **合并**：PR #412 squash（前置 `c9620466`（9 条修）+ `473d8e3e`（tar 8.0.4，cherry-pick 后 amend message））· Issue #411 CLOSED · 远端 `chore/411-dep-audit` 与 `chore/411-tar8` 已删。
 - **遗留（三出口）**：① **接受（含到期日 2027-01-31）**：`tar 8` 在「Release 端到端」的首次实战 = 下次发版；若失败则 `git revert <squash>` 并按 `DEF-168` 复开 ② **关闭**：`DEF-168` 已闭环，缺陷池表体 + 变更记录已回写 ③ 无其它。
 
+## 一之一五、`v1.22.3` 发版（PATCH · 2026-12-02）
+
+- **范围**：`v1.22.2`（`d72dbefd`）之后 8 个提交的事实 —— `16d59bd0` 机制 pin 0.30.0 + `b36da9fb` 缺陷池回写 + `dee59751` 工具链 1.3.0 + `5f37d2e8` 入库面收敛 + `3f5dd09b` 机制 pin 0.42.0 + `ba1092d9` 依赖安全（#411） + `0b236ab5` / `9e6e8c98` `AGENTS.md` 去机制化与重排。**用户 2026-12-02 批准「先发版」**。
+- **分支** `nao/release-v1.22.3`（自 `origin/main` `9e6e8c98`，`origin/main..HEAD` = 0）：root / `apps/web` / `apps/desktop` `1.22.2 → 1.22.3`；`CHANGELOG.md` + `docs/releases/v1.22.3.md`（C 端说人话，内部编号下沉技术细节）；`packages/*` 无变化不 bump。
+- **口径确认**：`docs/README.md` 不存在 ⇒ 按 @.agents/checklists/deliverable-docs.md §十 的启用判据，「新布局」未启用 ⇒ 发版说明仍落 `docs/releases/`（与 v1.22.0–v1.22.2 一致），⛔ 不擅自改布局。
+- **本批首验项**：`tar 8` 在 **Release 端到端**的首次实战（`DEF-168` 遗留①，到期日 2027-01-31）；失败则 `git revert` 该提交并复开 `DEF-168`。
+- **待办**：PR → RD 合并 → 注解 tag `v1.22.3` 指向 main 合并提交 → 推送触发打包 → Release（`--notes-file docs/releases/v1.22.3.md`，标题裸版本号）→ **8 产物 + 三份 `latest*.yml` 实核 + 三处版本一致硬校验**。
+
 ## 四、接续快照（PM 重开用 · 2026-11-24T09:25，2026-12-02 更新）
 
 - **批次终态**：main = **`dee59751`**，工作区除本文件外干净、无 stash、无打开中的 PR。`v1.22.2` 已发布（8 产物齐）· 走查 **W1–W5 + C1–C5 全过** · **`#391` 工具链升级已合并 `dee59751`**（`vite-plus 1.3.0` ⇒ `vitest 5.0.5` / `oxfmt 0.73` / `oxlint 1.88`；`guard:audit` **10 → 2**）· **`#406` 文档回写已合并 `b36da9fb`**。
