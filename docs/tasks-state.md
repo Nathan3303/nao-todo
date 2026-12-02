@@ -155,6 +155,17 @@
 - **裁定记录（PM 2026-12-02）**：上游「pin 不入库」与项目旧口径（pin = 唯一版本权威、入库）冲突。PM 先试图保留入库，但 `check` 会**每次**提示「`.pi/settings.json` 仍被 Git 跟踪（pin 属本机声明）」⇒ 决定**跟上游**；仓库内的机制版本权威改为 **`AGENTS.md` 机制段 + 本台账**两处同步，升级时两处都必须写（否则版本在仓内不可知）。
 - **门禁**：`./.pi/nao-fleet.sh check` rc=0（`roles=7 · files=76`；`.pi` 相关提示已消失）· `vp check` 0 error（见提交 PR）· 六守卫 rc=0 · 移动端红线 0 行 · 无全仓测试需求（零源码改动，仅文档 + 机制文件）。
 
+## 一之一四、依赖安全告警止血批（`chore` · Issue #411 · PR #412 · 2026-12-02）
+
+- **起因**：`DEF-168`（2026-12-01 登记，用户已选范围 A）。**实测范围已扩大** —— PM 复测 `pnpm audit` = **27 条**（critical 1 · high 20 · moderate 6；登记时 3 条），按包归并 `tar×18 · glob×2 · minimatch×2 · vite-plus×2 · cross-spawn×1 · terser×1 · ws×1`；`audit --prod` = 3 moderate；`guard:audit` exit 1。
+- **分工**：`T806` rd-infra（范围 A + 同级可修条目 + tar 分诊）· `T807` rd-infra（tar 跨 major 的三平台预演证据）· `T808` rd-infra（把 tar override 并入 #412）。
+- **改动面（3 文件，无业务源码 / 无测试 / 无业务构建逻辑）**：`pnpm-workspace.yaml`（catalog 两行 `vite` / `vite-plus` → **1.5.1** + 6 条 overrides：`cross-spawn: 7.1.2` · `ws: '>=8.23.0'` · `terser: '>=5.51.3'` · `'glob@13.0.6': 14.0.7` · `'minimatch@9.0.9'` / `'minimatch@10.2.6'`: 11.0.10 · `tar: 8.0.4`）· `pnpm-lock.yaml` · `AGENTS.md`（`vp config` 随工具链自动追加「Running Scripts」段，按既有运维事实保留）。
+- **结果**：`pnpm audit` **27 → 0** · `audit --prod` **3 → 0** · `guard:audit` **exit 1 → exit 0**（⛔ 未上调 `MAX_TOTAL`、未改判据）· 实装版本自证（PM 复核）：cross-spawn **7.1.2** / ws **8.23.0** / terser **5.51.4** / glob **14.0.7** / minimatch **11.0.10** / tar **8.0.4**。
+- **PM 裁定（本批唯一跨 major 项）**：`tar 7.5.22 → 8.0.4`。上游无短路径（`app-builder-lib@26.18.0` / `node-gyp@13.1.0` 仍声明 `tar ^7.5.7`）⇒ 不接受「等上游」；放行依据 = 发版流水线**三平台预演** run `46888317747` 三 build 全 success（含 mac ad-hoc 签名 + 图标 sha + dmg 挂载校验；产物 250.1 / 262.2 / 112.5 MB）+ 本地 `desktop:build` rc=0 + CDP 窗口存活（1056×928，>0）+ `guard:audit` 0。**未验证面（如实留痕）**：签名 / 公证链路、Release 发布端到端。
+- **门禁（rd-infra 全量实测，node 24.22.3，独占无并发）**：`vp fmt --check` 2077 文件 0 待改 · `vp check` 0 error / 64 warnings · 全仓 `vp test --run` **496 文件 / 4025 例 / 4019 通过 / 6 跳过 / 0 红**（267.07s）· 七守卫 rc=0 · `webapp build` rc=0 · `desktop:build` rc=0（116 产物 / 注释 9 条）· 移动端红线 0 行。
+- **合并**：PR #412 squash（前置 `c9620466`（9 条修）+ `473d8e3e`（tar 8.0.4，cherry-pick 后 amend message））· Issue #411 CLOSED · 远端 `chore/411-dep-audit` 与 `chore/411-tar8` 已删。
+- **遗留（三出口）**：① **接受（含到期日 2027-01-31）**：`tar 8` 在「Release 端到端」的首次实战 = 下次发版；若失败则 `git revert <squash>` 并按 `DEF-168` 复开 ② **关闭**：`DEF-168` 已闭环，缺陷池表体 + 变更记录已回写 ③ 无其它。
+
 ## 四、接续快照（PM 重开用 · 2026-11-24T09:25，2026-12-02 更新）
 
 - **批次终态**：main = **`dee59751`**，工作区除本文件外干净、无 stash、无打开中的 PR。`v1.22.2` 已发布（8 产物齐）· 走查 **W1–W5 + C1–C5 全过** · **`#391` 工具链升级已合并 `dee59751`**（`vite-plus 1.3.0` ⇒ `vitest 5.0.5` / `oxfmt 0.73` / `oxlint 1.88`；`guard:audit` **10 → 2**）· **`#406` 文档回写已合并 `b36da9fb`**。
@@ -167,7 +178,8 @@
 - **dev server**：`http://localhost:5173` 仍在跑（`setsid` 常驻，日志 `/tmp/webdev.log`），但进程启动于升级**前**、跑的是 `vite-plus-core@0.2.6` 二进制 ⇒ 要走查需先 `pkill -f 'pnpm dev'` 再按 §三 方式重启，否则看到的不是 1.3.0 下的构建。
 
 - **2026-12-02 追加**：机制 pin 已 `0.40.0 → 0.42.0`（见 §一之一三）⇒ **「pin 入库」旧口径作废**，机制版本权威 = `AGENTS.md` 机制段 + 本台账两处；`.pi/settings.json` 与入口软链均为本机声明，升级不再产生提交。角色卡已换 PM **v47** / rd-fe **v18** / rd-be **v17** / rd-infra **v11**（**本会话内存里仍是旧卡**，行为以新版为准须重开会话）。
-- **2026-12-02 队列（用户指定顺序）**：① 机制包提交（本节，进行中）② `DEF-168` 依赖安全止血（`vite-plus` → 1.5.1 + `cross-spawn` override 7.1.2，出 `guard:audit` 转绿）③ 其余（`#376` / `DEF-167` / Electron E2E）**做完 ①② 再由用户定**。用户已切到无人值守模式，直到其发消息。
+- **2026-12-02 队列（用户指定顺序）**：① 机制包提交（✅ PR #410 已合并）② `DEF-168` 依赖安全止血（`vite-plus` → 1.5.1 + `cross-spawn` override 7.1.2，出 `guard:audit` 转绿）③ 其余（`#376` / `DEF-167` / Electron E2E）**做完 ①② 再由用户定**。用户已切到无人值守模式，直到其发消息。
+- **2026-12-02 收口（本批第二条）**：`DEF-168` 依赖安全告警已闭环并入主干（**PR #412**：`pnpm audit` 27 → 0 · `audit --prod` 3 → 0 · `guard:audit` **exit 0**；唯一跨 major = `tar 8.0.4`，依据是三平台发版预演 run `46888317747` 全绿）。**下次发版是 tar 8 在 Release 端到端上的首验**，失败则 revert 该提交并复开 `DEF-168`。
 
 ## 二、上一批次终态
 
