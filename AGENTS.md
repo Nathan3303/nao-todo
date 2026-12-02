@@ -115,10 +115,7 @@ release. Add a tool name to select part of the graph. For example, run
 
 <!--VITE PLUS END-->
 
-## 工程规范（校验 / 门禁 / 提交 / 发版）
-
-- **运行时文档地图**：运行时任务状态 `docs/tasks-state.md`｜需求与决策留痕 `docs/prds/`、`docs/adr/`｜缺陷单一登记源 `docs/reports/defect-pool.md`。
-- **待整理事项**：`docs/reports/defect-pool.md` 是缺陷唯一权威登记源，发现即登记，再决定是否立单。
+## 工程规范（校验 / 门禁 / 提交 / 走查）
 
 ### 校验与构建
 
@@ -148,17 +145,16 @@ release. Add a tool name to select part of the graph. For example, run
 - **临时探针 / 夹具**必须放**仓库外**（`/tmp/<name>/`）或跑完立刻删，⛔ 不得留在工作区（2026-11-13 一次 `.t717-render-probe/` 留在工作区 ⇒ 全仓 `vp check` rc=1 假红）。收尾前必查：`git status --porcelain` 只应剩本次要提交的文件。
 - **pre-commit 钩子 `vp staged` 会执行 `vp check --fix`**：以 `markdown` 为语言标记的代码围栏，其内部列表会被按 `.editorconfig` 的 `indent_size = 4` 重排（曾静默改写 PRD 的冻结格式基准）。需原样保留缩进的示例用 `text` 作为围栏语言标记。
 
+### 主干同步
+
+- **开分支前必须先 `git fetch` 并核对本地主干是否落后**（`git log --oneline origin/main..HEAD` 应为**空**；若刻意基于落后主干须明确声明），否则 **squash 合并会把本地未推送提交一并带入主干**。
+- 跨仓作业一律从 `origin/<主干>` 拉分支（`git checkout -b <branch> origin/main`）；发现分叉**先上报，不擅自 `reset --hard`**。
+
 ### 行尾（EOL）约定
 
 - 本仓 `.gitattributes` = **`* -text` + `/AGENTS.md text eol=lf`**：① `-text` 关闭 git 自动行尾转换，**保持既有 CRLF 基线零改动**（docs / 代码多为 CRLF）② **`/AGENTS.md` 必须根限定** —— 裸 `AGENTS.md` 会同时匹配 `apps/mobile/AGENTS.md`（库内 CRLF）⇒ 归一会触碰移动端红线（本机 stat 缓存看不出，**fresh clone / CI 会报 `M apps/mobile/AGENTS.md`**）。⛔ 禁止改成 `* text=auto eol=lf`（会把上千文件一次性归一 ⇒ 基线变更级大 diff，须走明确流程 + 通知下游）。
 - `vp check` **能拦也能修** EOL 不一致，但**管不到 git 传输层**（Windows `core.autocrlf=true` 时仍会隐形漂移）⇒ 两者互补。
 - **改本文件行尾类规则后必须跑「模拟 Windows」验证**：`git -c core.autocrlf=true clone` ⇒ `git status` 干净 + 关键文件 CR 计数正确（根 `AGENTS.md` = 0、`apps/mobile/AGENTS.md` = 25、docs 仍 CRLF）+ 无实质改动往返提交后 `git diff` 为空。**不得只看本机 `git status`**。
-
-### 代码结构检索
-
-- 优先用 **CodeGraph**（`codegraph` CLI 在 PATH，索引在仓内 `.codegraph/`，**不入库**）：`query` / `context` / `node --file <f> --offset/--limit` / `callers` / `callees` / `impact` / `affected`。
-- 索引维护 `codegraph status`（`Pending Changes` 不影响可用性，提交前 `codegraph sync`）。⚠️ 已建索引的仓内跑非会话 `pi` 动作（`pi list` / `pi install`）可能留孤儿 daemon ⇒ 用 `( cd /tmp && pi list )`，已泄漏用 `codegraph daemons` 手工停。
-- **禁 `cat` 全文**永久有效：一律 `read --offset/--limit` 行段 + 全仓 grep 穷尽清点。影响面结论须标注口径（图谱不覆盖动态加载如 `import.meta.glob`）。
 
 ### 前端与测试判据纪律
 
@@ -175,21 +171,6 @@ release. Add a tool name to select part of the graph. For example, run
 - **10 秒排障**：`ss -ltn | grep 5173` → `tail -30 /tmp/webdev.log` → `pgrep -af 'pnpm dev'`。
 - **分工口径**：本地 dev ↔ 本地后端（测试数据，可随便点）；Vercel 预览 ↔ 生产 API（只读观感复核）。⛔ 不用 Vercel 分支预览做走查（受 Vercel Authentication 保护，302 登录墙）。
 - **验证分工**：可自动化、可复现、可给数字的部分（单元 / 集成 / 探针 / 变异 / 失败演练）写测试；**视觉 / UI / 真机走查由用户本人执行**（打包后桌面端观感、交互手感、Toast、多端一致性）⇒ 交接时给**可勾选的验证清单**，由用户勾选回报。
-
-### 发版
-
-- **发版说明写作规范**：每次发版的 Release 说明**必须包含面向用户的「本次更新」段并置于最前**（GitHub Release 正文与仓库 `docs/releases/vX.Y.Z.md` 顶部一致），措辞遵守本仓 C 端「**说人话**」原则：
-    - ⛔ 面向用户正文**不得出现内部术语 / 编号**：`DEF-xx` / `Txxx` / 提交哈希 / `aria-disabled` / `dirty` / 文件名 / 测试例数 / 守卫名 —— 一律下沉末尾「技术细节（可略过）」段。
-    - 建议结构：一句话概括 → **✨ 更好用了** → **🐛 修好了** → **⚠️ 请留意（用「你会看到什么」描述行为变更）** → **📦 更小更快** → **技术细节（可略过）**（「已知但本期未处理」一节已由用户 2026-10-01 取消）。
-    - 已知问题出口：会影响用户 ⇒ 写进「⚠️ 请留意」；否则下沉技术细节。内部 / 开发者向信息（版本号对照、依赖升级、守卫、门禁数字）留在技术细节段供审计。
-- **版本一致性校验**：发版前后跑 `pnpm run guard:release-versions vX.Y.Z [--assets <dir>]`（root / `apps/web` / `apps/desktop` 的**顶层** `version`、tag、`latest*.yml` 须同一；`0` 全过 / `1` 不一致或缺失 / `2` 用法错误；⛔ 勿用 `grep '"version"'` 核对 —— 会抓到 `devEngines.packageManager.version`）。tag 必须指向 **main 的合并提交**。
-- **依赖审计守卫**：发版前 / 批末 / **每次改 `pnpm-workspace.yaml` 的 `overrides` 前后**跑 `pnpm run guard:audit`（`0` 通过 / `1` critical > 0 或 advisory 总数 > 阈值 `12` / `2` 环境错误）。`overrides` 的 exact-key（如 `undici@6.28.0`）按「键区间 ∩ 依赖方**声明**范围」匹配，上游改声明范围时会**静默失配**（退回带漏洞版本，而 `install` / `check` / `test` / 守卫全绿）⇒ 本守卫是唯一能发现该退化的门禁。细则见 `docs/reports/2026-11-23-dep-audit-batch1.md` §7.2。
-- 版本号：SemVer（feat → MINOR / fix → PATCH / 破坏性 → MAJOR）。
-
-### 主干同步
-
-- **开分支前必须先 `git fetch` 并核对本地主干是否落后**（`git log --oneline origin/main..HEAD` 应为**空**；若刻意基于落后主干须明确声明），否则 **squash 合并会把本地未推送提交一并带入主干**。
-- 跨仓作业一律从 `origin/<主干>` 拉分支（`git checkout -b <branch> origin/main`）；发现分叉**先上报，不擅自 `reset --hard`**。
 
 ## 项目红线
 
