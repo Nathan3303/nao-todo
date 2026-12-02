@@ -33,7 +33,7 @@ overrides:
     serialize-javascript: '>=7.1.4'
     # 1 条 critical（patched >=1.11.0）：concurrently@10.0.5 精确 pin 1.9.0、launch-editor 声明 ^1.8.4
     shell-quote: '1.12.0'
-    tar: '>=7.5.11'
+    tar: '8.0.4'
     # ---- Issue #411（T806）：27 条 → 18 条，剩余 tar×18 待 PM 拍板是否跨 major 升 8.x ----
     # 1 条 critical（patched >=7.1.0，GHSA Windows 批处理注入）：electron-builder 系声明 ^7.0.2。取 7.1.2 而非 latest，已过 24h 冷却
     cross-spawn: '7.1.2'
