@@ -5,11 +5,13 @@
 
 ## 一、当前批次（在制）
 
-**🔧 2026-12-03 仓储读取性能根因（`feat` · QA PASS · 待合并 · Issue #376）** — 分支 `feat/376-repo-list-index-pushdown`（自 `origin/main` `074db0b8`，HEAD `2f00017e`）；用户 2026-12-03「开工」= 开工确认通过（轻通道，无 9 模块 PRD）；后经 arch 判定需 Dexie v6 迁移 ⇒ 用户批准升 `feat` 全通道。
+**🔧 2026-12-03 仓储读取性能根因（`feat` · ✅ 已合并（squash a1e1f04d）+ 已发版 v1.22.4 · Issue #376）** — 分支 `feat/376-repo-list-index-pushdown`（自 `origin/main` `074db0b8`，HEAD `2f00017e`）；用户 2026-12-03「开工」= 开工确认通过（轻通道，无 9 模块 PRD）；后经 arch 判定需 Dexie v6 迁移 ⇒ 用户批准升 `feat` 全通道。
 
 - **✅ 收口结论（2026-12-03，T818 PASS）**：QA 四轮（T812 REJECT → T814 PASS → T816 PASS → T818 PASS）含两轮返工后全部通过，**无未过项**。最终数字（QA 同批口径）：首屏 `limit=100` 988→**333ms**（mat=100 / decrypt=200 / count=1）· 项目视图 46000→**10200 行** @134ms · `state=todo` 17000→15334 @232ms · `limit=50000` **0.90**（不回归）· 内容搜索 **0.95**（比改前更快）· 深页 `page=20`（offset 1900）**20845 → 806ms**（`PAGED_OFFSET_MAX=100` 超限整读）· 7 翻页形态与 28 查询形态 ids/total 与基线全等。门禁：全仓 **501 文件 / 4055 例 / 0 红** · `vp check` **0 error / 1660 文件** · 六守卫 rc=0 · 移动端 **0 行** · v6 无 v7 · 公开契约零改动。
 - **遗留（三出口已定）**：① `#419`（`putWithSyncBase` 运行期空戳断言，跨表入口另批）② ADR 偏离 7 的静态守卫逃逸面 ①–⑤（已逐条登记，靠行为用例兜底）③ 浏览器/真机 wall 与深页手感（用户走查；CI 无浏览器；上限偏保守可上调）· `F5`/`F6`/`F13`（P3 口径类）不返工。
-- **合并与关单**：squash 合并由 rd-infra 在 PR #418 执行，合并后 PM 关 Issue #376 并归档本批（按用户 2026-12-03 指令）。
+- **合并与关单（✅ 2026-12-03 已完成）**：rd-infra 在 PR #418 按用户 2026-12-03 指令执行 squash 合并 ⇒ main **`a1e1f04d`**（`074db0b8..origin/main` = 1 条、远端分支已删、无 `wip()`）；**Issue #376 已于 2026-12-03 关闭**（PM 关单）；本批归档，发版纳入 `v1.22.4`。
+- **✅ 已合并 + 已关单（2026-12-03）**：PR #418 → squash **`a1e1f04d`**（`074db0b8..origin/main` = 1 条，远端分支已删，无 `wip()`）· Issue **#376 CLOSED**（附验收摘要 + 遗留指针）· PR 描述已换终稿后 ready。**小扇门**：`dc72b2ec`（台账收口）已随 squash 进 main。
+- **发版中**：`T820` rd-infra（✅ 2026-12-03 已派）——`nao/release-v1.22.4`：三处 `version` → 1.22.4 · CHANGELOG 段 · `docs/releases/v1.22.4.md`（PM 给定逐字正文）· 台账「待合并」改实 + `stash@{1}`（T809 发布后事实）回填。合并后 PM 打 tag `v1.22.4` + `gh release create`（标题 = 裸版本号）。
 
 - **根因（PM 读码复核）**：`task-repo-impl.ts` `list()` = `where('userId').toArray()` → JS 逐条过滤 → **逐行解密全部命中行** → 内存排序 → 最后 `slice` ⇒ `limit` 只影响切片量，不影响读取/解密量（#373 的 758ms 即此）。
 - **边界（须 ADR 写明）**：`name` / `description` 内容过滤必须先解密 ⇒ 该路径无法惰性化；`pagination.total` 是排序后切片前总数，计数不能付解密代价；`sort` 逐字段判「可走索引 / 只能内存排序」。
@@ -207,6 +209,9 @@
 - **口径确认**：`docs/README.md` 不存在 ⇒ 按 @.agents/checklists/deliverable-docs.md §十 的启用判据，「新布局」未启用 ⇒ 发版说明仍落 `docs/releases/`（与 v1.22.0–v1.22.2 一致），⛔ 不擅自改布局。
 - **本批首验项**：`tar 8` 在 **Release 端到端**的首次实战（`DEF-168` 遗留①，到期日 2027-01-31）；失败则 `git revert` 该提交并复开 `DEF-168`。
 - **待办**：PR → RD 合并 → 注解 tag `v1.22.3` 指向 main 合并提交 → 推送触发打包 → Release（`--notes-file docs/releases/v1.22.3.md`，标题裸版本号）→ **8 产物 + 三份 `latest*.yml` 实核 + 三处版本一致硬校验**。
+- **✅ 已发布事实（2026-12-03 实核）**：PR **#417** ⇒ squash **`074db0b8`**（`v1.22.2..origin/main` = 9、`wip(` = 0、远端分支已删、合并前 CI `check` pass / `test` pass 4m26s）· 注解 tag `v1.22.3` 指向该提交 · 打包 run **`47000859428`** 四 job 全绿（mac / win / linux + release，`download-artifact@v8` + `action-gh-release@v3` 连续第三次实战通过）· **tar 8.0.4 首次 Release 端到端实战通过**（三平台产物 250 MB 级正常，`DEF-168` 遗留①可关闭）· Release 已发布（非 draft / 非 prerelease、标题裸版本号 `v1.22.3`）· **8 产物齐**（`latest.yml` / `latest-mac.yml` / `latest-linux.yml` + `.exe` / `-mac.zip` / `.dmg` / `.deb` / `.AppImage`）· **三处版本一致性硬校验通过**：tag `v1.22.3` = root/web/desktop `package.json` = 三份 `latest*.yml` 均 `1.22.3` · Release 正文与 `docs/releases/v1.22.3.md` 归一化**逐字一致（1734/1734）** · 合并后 main CI run `47000688823` 双 job 绿。
+- **事故与处置（如实记）**：首推后 PR 的 CI **一次都没触发**（sha 的 Actions run 数 = 0，`ci.yml` 自 `f370175f` 未改动）—— 实测 `githubstatus.com` = **Actions major_outage**（平台级，约 16:26Z–17:0xZ）；期间未使用 `--admin` 强合（用户指示“再试一次”恢复后自然转绿）。RD 会话 `rd-infra2`（`T809`）仅执行 squash 合并，未打 tag / 未发 Release。
+- **下一批携带项（BR5：发布后事实词条已写在本节）**：`DEF-168` 遗留① 改判为**关闭**（tar 8 Release 端到端已证）；`DEF-167`（64 warning）到期 2026-12-31 仍待用户三选一。
 
 ## 四、接续快照（PM 重开用 · 2026-11-24T09:25，2026-12-02 更新）
 
