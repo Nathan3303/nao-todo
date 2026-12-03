@@ -1,10 +1,32 @@
-import { TaskCheckItemEntity, TaskCommentEntity, TaskEntity } from '@nao-todo/domain-task'
+import {
+    isGivenUpBy,
+    TaskCheckItemEntity,
+    TaskCommentEntity,
+    TaskEntity
+} from '@nao-todo/domain-task'
 import { cryptoService } from '../crypto/crypto-service'
 import type { TaskCheckItemRecord, TaskCommentRecord, TaskRecord } from '../db/local-database'
 
 /**
+ * 记录层空戳归一（Issue #376 / v6 索引不变量）
+ * @description `null` / `undefined` 不是 IndexedDB 合法键 ⇒ 含空值的行**不会进入**复合索引
+ *              `[userId+parentTaskId+deletedAt+archivedAt+givenUpAt]`（列表缺行）。
+ *              写入唯一落点 = 本文件 `taskEntityToRecord`（本地写 + pull 共用），空值一律 `''`。
+ */
+const toRecordStamp = (value: string | null | undefined): string => value ?? ''
+
+/**
+ * 记录层 `givenUpAt` 归一（按 `isGivenUpBy` 口径）
+ * @description 只有「非空且合法日期」才算已放弃；`null` / `undefined` / `''` / **非法日期** 全部归 `''`。
+ *              若保留非法日期，默认视图按 `!isGivenUp` 会保留该行，却因复合索引前缀不匹配而漏行。
+ */
+const toRecordGivenUpAt = (value: string | null | undefined): string =>
+    isGivenUpBy(value) ? (value as string) : ''
+
+/**
  * TaskEntity → TaskRecord
- * @description name/description 敏感字段加密存储，tags 为明文 string[]（外键）
+ * @description name/description 明文落库（`plain:` 直通，历史密文可解）；
+ *              索引字段（parentTaskId / deletedAt / archivedAt / givenUpAt）在此归一为字符串。
  */
 export const taskEntityToRecord = async (
     entity: TaskEntity,
@@ -12,7 +34,7 @@ export const taskEntityToRecord = async (
 ): Promise<TaskRecord> => ({
     id: entity.id,
     userId,
-    parentTaskId: entity.parentTaskId,
+    parentTaskId: toRecordStamp(entity.parentTaskId),
     name: await cryptoService.encrypt(entity.name),
     description: await cryptoService.encrypt(entity.description),
     state: entity.state,
@@ -21,9 +43,9 @@ export const taskEntityToRecord = async (
     endAt: entity.endAt,
     projectId: entity.projectId,
     tags: [...entity.tags],
-    archivedAt: entity.archivedAt,
+    archivedAt: toRecordStamp(entity.archivedAt),
     starMarkAt: entity.starMarkAt,
-    givenUpAt: entity.givenUpAt,
+    givenUpAt: toRecordGivenUpAt(entity.givenUpAt),
     remindAt: entity.remindAt,
     remindRepeat: entity.remindRepeat,
     remindTime: entity.remindTime,
@@ -36,13 +58,14 @@ export const taskEntityToRecord = async (
     sortId: entity.sortId,
     createdAt: entity.createdAt,
     updatedAt: entity.updatedAt,
-    deletedAt: entity.deletedAt
+    deletedAt: toRecordStamp(entity.deletedAt)
 })
 
 /**
  * TaskRecord → TaskEntity（解密敏感字段）
- * @description 空串时间戳归一为 null：远程同步空字段以 "" 落库（deletedAt/archivedAt/starMarkAt
- *              惯例一致），读边界统一归一避免下游 === null 严格比较误判。
+ * @description 空串时间戳归一为 null：远程同步空字段以 "" 落库（deletedAt/archivedAt/starMarkAt/
+ *              givenUpAt 惯例一致），读边界统一归一避免下游 === null 严格比较误判。
+ *              `parentTaskId` 保持 `''`（既有实体形状，本批不改）。
  */
 export const taskRecordToEntity = async (record: TaskRecord): Promise<TaskEntity> =>
     new TaskEntity(
@@ -61,7 +84,7 @@ export const taskRecordToEntity = async (record: TaskRecord): Promise<TaskEntity
         record.tags,
         record.archivedAt === '' ? null : record.archivedAt,
         record.starMarkAt === '' ? null : record.starMarkAt,
-        record.givenUpAt,
+        record.givenUpAt === '' || record.givenUpAt == null ? null : record.givenUpAt,
         record.remindAt,
         record.remindRepeat,
         record.remindTime,

@@ -5,6 +5,24 @@
 
 ## 一、当前批次（在制）
 
+**🔧 2026-12-03 仓储读取性能根因（`fix` · 在制 · Issue #376）** — 分支 `fix/376-repo-list-index-pushdown`（自 `origin/main` `074db0b8`）；用户 2026-12-03「开工」= 开工确认通过（轻通道，无 9 模块 PRD）。
+
+- **根因（PM 读码复核）**：`task-repo-impl.ts` `list()` = `where('userId').toArray()` → JS 逐条过滤 → **逐行解密全部命中行** → 内存排序 → 最后 `slice` ⇒ `limit` 只影响切片量，不影响读取/解密量（#373 的 758ms 即此）。
+- **边界（须 ADR 写明）**：`name` / `description` 内容过滤必须先解密 ⇒ 该路径无法惰性化；`pagination.total` 是排序后切片前总数，计数不能付解密代价；`sort` 逐字段判「可走索引 / 只能内存排序」。
+- **范围**：只动 `tasks` 仓储 `list()`；`project-repo:184` / `tag-repo:109` / `pomodoro-*` / `task-comment:120` 同构模式**只出清单另立单**。
+- **升级条件（默认，可否决）**：ADR 若判定「必须改仓储契约或加 Dexie 复合索引迁移」⇒ 升 `feat` 全通道并重出完整开工卡。
+- **DoD 四类**：产物 = `docs/adr/2026-12-03-376-task-list-index-pushdown.md` + 实现 + QA 报告 · 验证 = 5 万条 `limit=100` pre/post 对照（多次 + `git worktree` 固定 commit）+ `limit=50000` 不回归 + `vp test --run` 0 红（报文件数/例数）+ `vp check` 0 error + 四守卫 rc=0 + 移动端红线 0 行 · 遗留 = 三出口（零遗留也写「无」）· 交接 = 本文件 + 会话回收。
+- **派单**：`T809` arch-designer（✅ 回执 done(full)）· `T810` qa 接缝确认（✅ 回执）· `T811` rd-infra（✅ 2026-12-03 已派，含迁移 + 判据先行）· `T812` qa（独立 pre/post + 回归，待实现完毕再派）。PR owner `rd-infra` · Reviewer `arch-designer` + `qa`。分支 `feat/376-repo-list-index-pushdown`。
+- **✅ 用户拍板（2026-12-03）**：批准按 `feat` 全通道开工，**含 Dexie v6 迁移**（归一改写本地全量任务行属不可逆动作，已经 `ask-me` 闸门）。
+- **✅ `T810` qa 接缝确认（2026-12-03）**：接缝 = **S1**（`list()` 公开契约 + fake-indexeddb 用例；不加上层接缝）· 迁移对账可做（等价法—— `persistence-sync/__tests__/t697-ac5-migration.test.ts`）· **必须连带 `persistence-sync` 1 条读+回写用例**（`sync-compare.ts:40` / `sync-normalize.ts:50` 逐字段 `JSON.stringify` 比 ⇒ `''` vs `null` 会造假冲突/回声写）· `limit=50000` 两者都要、主判据结构性。已折进 PRD AC7 / AC10 / AC11。
+- **✅ `T809` arch 回执（done(full)，2026-12-03）**：方案可行且**仓储契约不改**，但第 8 条判定 = **需加复合索引迁移（Dexie v6）** ⇒ 按开工卡约定本任务**升 `feat` 全通道**。产物（untracked，仅落盘未提交）：`docs/adr/2026-12-03-376-task-list-index-pushdown.md`（57 行）+ `docs/reports/376-arch-review.md`（42 行，8 问全答 / 五形态判据 / 变异映射 / 迁移路径）。
+- **根因更正（PM 采纳并回写 Issue）**：`encrypt` 已是 `plain:` 直通 ⇒ 解密只 49ms，真瓶颈是**整表读取 687ms**；旧「整表解密」口径作废。Issue #376 标题已改，并补根因更正评论。
+- **实测（`T809`，main `074db0b8`，5 万行 5 次中位）**：基线 `limit=100` = 753ms（读 687 + 解密/实体 49 + 排序 26）· 原型 post：默认组合 310ms（2.4×）/ 项目视图 33ms / 垃圾桶 30ms / `limit=50000` 727ms / 内容过滤 717–730ms。目标值：CI ≤400ms + 结构性判据（读取 100 / 实体构造 100 / 解密 ≤200）。
+- **PRD**：`docs/prds/2026-12-03-task-list-index-pushdown.md`（9 模块 /128 行 / AC1–AC14 五覆盖 / RICE 3.6 / 接缝已 QA 确认）。
+- **在制**：`T811` rd-infra 实现中（分支 `feat/376-repo-list-index-pushdown`，三个 docs 为 untracked 随 PR 入库）。
+- **环境自检**：2026-12-03 `nao-fleet.sh check` exit 0（`files=99`；warn-only 3 条：缺「批次索引」表 / PR 模板缺「调用点清单」字段 / 生效后端 app）。
+- **Issue 同步**：派发节点已评论 `#376`（通道判定 + 复现 + 回退 + 分支归属）。
+
 **🔧 2026-11-20 全仓体检治理批（维护型 · Issue #354）** — 分支 `chore/2026-11-20-audit-governance`（自 `origin/main` `787b301b`，已并入机制 bump `e579d9de`）；体检报告 `docs/reports/2026-11-20-project-audit.md`。
 
 - **范围**：AC1–AC2 锁 Node 版本（P1：Node 26 会产生 95 文件 / 597 例假红，Node 24 为 0 红）· AC3 删 10 个未使用依赖 · AC4 死组件 `apps/web/src/components/app/aside/**` 收口（两个测试先改挂 `aside-v2` 再删）· AC5 死配置 `VITE_SHOW_UNIMPLEMENTED_FEATURES` · AC6 root `workspaces` 遗留字段 · AC7 调试日志清理 · AC8 门禁。

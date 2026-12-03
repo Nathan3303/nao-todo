@@ -124,7 +124,8 @@ const unarchiveToInbox = async (taskId: string): Promise<void> => {
     expect(payload).toEqual({ movedToInbox: true })
     const record = (await localDatabase.tasks.get(taskId))!
     expect(record.projectId).toBe('inbox')
-    expect(record.archivedAt).toBeNull()
+    // 记录层归一：未归档 = ''（v6 复合索引只接受字符串键）
+    expect(record.archivedAt).toBe('')
 }
 
 /** 收集箱本地过滤（对齐 `LocalTaskRepoImpl.list` 的字面 `r.projectId === query.projectId`） */

@@ -61,7 +61,8 @@ describe('T768 · 单任务归档（LocalTaskRepoImpl / TaskUseCase 行为级）
 
         const taskId = await createTask(project!.id)
         const before = (await localDatabase.tasks.get(taskId))!
-        expect(before.archivedAt).toBeNull()
+        // 记录层归一：未归档 = ''（v6 复合索引只接受字符串键）
+        expect(before.archivedAt).toBe('')
 
         const repo = new LocalTaskRepoImpl()
         await expect(repo.archive(taskId)).resolves.toBeNull()
@@ -156,7 +157,7 @@ describe('T768 · 单任务归档（LocalTaskRepoImpl / TaskUseCase 行为级）
         // 父任务 ⇒ 正常归档，子任务记录本身不受影响
         await expect(useCase.archive(parent!.id)).resolves.toBeNull()
         const childRecord = (await localDatabase.tasks.get(child!.id))!
-        expect(childRecord.archivedAt).toBeNull()
+        expect(childRecord.archivedAt).toBe('')
     })
 
     it('⑥ i18n：归档相关文案中/英均存在且非空（说人话，不裸露内部键名）', () => {

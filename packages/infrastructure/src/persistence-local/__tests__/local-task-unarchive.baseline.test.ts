@@ -75,7 +75,8 @@ describe('T178b · 面9 脱归档分支判定（LocalTaskRepoImpl 同事务，�
         expect(err).toBeNull()
         expect(payload).toEqual({ movedToInbox: true })
         const record = (await localDatabase.tasks.get(taskId))!
-        expect(record.archivedAt).toBeNull()
+        // 记录层归一：未归档 = ''（v6 复合索引只接受字符串键）
+        expect(record.archivedAt).toBe('')
         expect(record.projectId).toBe('inbox')
     })
 
@@ -92,7 +93,7 @@ describe('T178b · 面9 脱归档分支判定（LocalTaskRepoImpl 同事务，�
         expect(err).toBeNull()
         expect(payload).toEqual({ movedToInbox: false })
         const record = (await localDatabase.tasks.get(taskId))!
-        expect(record.archivedAt).toBeNull()
+        expect(record.archivedAt).toBe('')
         expect(record.projectId).toBe(project!.id)
     })
 })

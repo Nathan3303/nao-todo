@@ -16,8 +16,8 @@ import { countAudit, requireAuditTable, tableNames, USER_ID } from './t697-audit
  * 等价法（伪 IndexedDB 下没有「旧构建」可装）：
  * ① 测试内定义 **v4 Dexie 子类**（照抄 v4 的 **15 张表 stores**，⛔ 不得只照抄部分表）
  *    → 建 v4 库 + 写 3 行 tasks（`plain:` 形态，便于逐字节比较）
- * ② 用项目 v5 类（`localDatabase`）打开 ⇒ `verno===5` · `auditLogs` 存在且空 ·
- *    tasks 三行逐字段相同 · **其余 14 表 stores 未变**
+ * ② 用项目当前类（`localDatabase`，v6）打开 ⇒ `verno===6` · `auditLogs` 存在且空 ·
+ *    tasks 行仅空戳归一为 `''`（#376）· **其余表 stores 未变** · tasks 追加 1 个复合索引
  * ③ close 后再用 v4 子类打开同库 ⇒ `dexie@4.4.5` 静默适配：可开 · `verno===4` ·
  *    tasks 可读 · `auditLogs` **不可见**（且不抛错）
  * ④ 全程记录 `verno` 数值（不只断言「能开」）
@@ -112,6 +112,16 @@ const LEGACY_ROWS = [
     legacyTaskRow('legacy-3', '老任务三')
 ]
 
+/** v6 迁移后形状（Issue #376）：空戳归一为 `''`（复合索引只接受字符串键）；其余字段逐字不变 */
+const NORMALIZED_LEGACY_ROWS = LEGACY_ROWS.map((row) => ({
+    ...row,
+    deletedAt: '',
+    archivedAt: '',
+    givenUpAt: ''
+}))
+
+const COMPOSITE_INDEX = '[userId+parentTaskId+deletedAt+archivedAt+givenUpAt]'
+
 let v4Db: V4Database | null = null
 let v4SchemaBefore: Record<string, { primKey: string; indexes: string[] }> = {}
 
@@ -140,24 +150,30 @@ afterEach(async () => {
     await Dexie.delete(DB_NAME)
 })
 
-describe('T697 / AC5 v4 → v5 迁移：只增表 + 业务数据零变化 + 历史空', () => {
-    it('老库升级 ⇒ verno=5 + auditLogs 存在且空 + tasks 三行逐字段相同 + 其余 14 表结构未变', async () => {
+describe('T697 / AC5 v4 → 当前版本迁移：只增表/索引 + 业务数据仅空戳归一 + 历史空', () => {
+    it('老库升级 ⇒ verno=6 + auditLogs 存在且空 + tasks 行仅空戳归一 + 其余表结构未变', async () => {
         await localDatabase.open()
 
         // ① 版本号（⛔ 不只断言「能开」）
-        expect(localDatabase.verno, 'version(5) 必须真的生效（ADR D1）').toBe(5)
+        expect(localDatabase.verno, 'version(6) 必须真的生效（#376）').toBe(6)
         // ② 新表存在且为空（老数据无审计）
         expect(tableNames()).toContain('auditLogs')
         expect(await countAudit()).toBe(0)
         requireAuditTable()
-        // ③ 业务数据零变化（逐字段比较原始行；迁移不得改写既有行）
+        // ③ 业务数据：v6 只把空戳归一为 ''（其余字段逐字不变）
         const rows = await localDatabase.tasks.bulkGet(LEGACY_ROWS.map((row) => row.id))
-        expect(rows).toEqual(LEGACY_ROWS)
-        // ④ 既有 14 表 stores 未变（v4 全表清单逐字保留，只追加 auditLogs）
+        expect(rows).toEqual(NORMALIZED_LEGACY_ROWS)
+        // ④ 既有 15 表 stores 未变（v4 清单逐字保留，只追加 auditLogs）；tasks 追加 1 个复合索引
         const after = schemaOf(localDatabase)
         for (const [name, schema] of Object.entries(v4SchemaBefore)) {
+            if (name === 'tasks') continue
             expect(after[name], `表 ${name} 必须保留（v4 清单逐字不改）`).toEqual(schema)
         }
+        expect(after.tasks!.primKey).toBe(v4SchemaBefore.tasks!.primKey)
+        expect(after.tasks!.indexes).toContain(COMPOSITE_INDEX)
+        expect(after.tasks!.indexes.filter((index) => index !== COMPOSITE_INDEX)).toEqual(
+            v4SchemaBefore.tasks!.indexes
+        )
         expect(Object.keys(after).sort()).toEqual(
             [...Object.keys(v4SchemaBefore), 'auditLogs'].sort()
         )
@@ -180,15 +196,15 @@ describe('T697 / AC5 v4 → v5 迁移：只增表 + 业务数据零变化 + 历�
         expect(localDatabase.verno).toBe(firstVerno)
         expect(await requireAuditTable().toArray()).toEqual([])
         expect(await localDatabase.tasks.bulkGet(LEGACY_ROWS.map((row) => row.id))).toEqual(
-            LEGACY_ROWS
+            NORMALIZED_LEGACY_ROWS
         )
     })
 })
 
 describe('T697 / AC5 降级路径实测：dexie@4.4.5 用旧版本打开新版本库', () => {
-    it('v5 之后用 v4 子类打开 ⇒ 可开 + verno=4 + tasks 可读 + auditLogs 不可见（不抛错）', async () => {
+    it('v6 之后用 v4 子类打开 ⇒ 可开 + verno=4 + tasks 可读 + auditLogs 不可见（不抛错）', async () => {
         await localDatabase.open()
-        expect(localDatabase.verno).toBe(5)
+        expect(localDatabase.verno).toBe(6)
         localDatabase.close()
 
         v4Db = new V4Database()
