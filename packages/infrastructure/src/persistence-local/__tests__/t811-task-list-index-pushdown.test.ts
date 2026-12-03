@@ -40,8 +40,8 @@ vi.mock('../converters/task', async (importOriginal) => {
     }
 })
 
-/** 记录层 materialize 统计（Proxy 包一层 Table/Collection；只统计 `toArray()`） */
-const stats = { materialized: 0 }
+/** 记录层 materialize / count 统计（Proxy 包一层 Table/Collection） */
+const stats = { materialized: 0, countCalls: 0 }
 
 const isQuery = (value: unknown): boolean =>
     typeof value === 'object' &&
@@ -59,6 +59,12 @@ const wrapTable = (target: any): any =>
                     const rows = (await t.toArray()) as unknown[]
                     stats.materialized += rows.length
                     return rows
+                }
+            }
+            if (prop === 'count') {
+                return async () => {
+                    stats.countCalls += 1
+                    return t.count()
                 }
             }
             const value = Reflect.get(t, prop, t)
@@ -129,6 +135,7 @@ afterAll(() => {
 
 beforeEach(() => {
     stats.materialized = 0
+    stats.countCalls = 0
     entityCalls.count = 0
     vi.restoreAllMocks()
 })
@@ -268,6 +275,103 @@ describe('T811 AC5：显式全量 limit=50000', () => {
     })
 })
 
+describe('T813 F1/F2：整候选路径不再多付 `count()`（墙钟回归的结构性根因）', () => {
+    it('limit=50000 ⇒ count=0、整候选一次读、ids 与旧实现逐项相等', async () => {
+        const [result, err] = await repo().list('limit=50000')
+        expect(err).toBeNull()
+        expect(result!.pagination!.total).toBe(46000)
+        // 旧实现同口径 = 单次 `where('userId')` 全候选读取（5 万行）
+        expect(stats.countCalls, 'count() 调用数').toBe(0)
+        expect(stats.materialized, '记录层 materialize 行数').toBe(TOTAL_ROWS)
+        expect(result!.taskEntities.map((e) => e.id)).toEqual(legacyFilter({}).map((r) => r.id))
+    })
+
+    it('内容过滤（name / description / name+description）⇒ count=0、ids 与旧实现逐项相等', async () => {
+        for (const query of [
+            'name=找&limit=100',
+            'description=找&limit=100',
+            'name=找&description=找&limit=100'
+        ]) {
+            stats.materialized = 0
+            stats.countCalls = 0
+            const [result, err] = await repo().list(query)
+            expect(err).toBeNull()
+            const expected = legacyFilter(parse(query))
+            expect(result!.pagination!.total).toBe(expected.length)
+            expect(result!.taskEntities.map((e) => e.id)).toEqual(
+                expected.slice(0, 100).map((r) => r.id)
+            )
+            expect(stats.countCalls, `${query} count()`).toBe(0)
+            expect(stats.materialized, `${query} materialize`).toBe(TOTAL_ROWS)
+        }
+    })
+})
+
+describe('T813 分支选择：小窗口走 count()+页读取，大窗口走整读（两分支都必须真被走到）', () => {
+    it('小窗口（limit=100）⇒ count=1、只 materialize 页内 100 行', async () => {
+        const [result, err] = await repo().list('limit=100')
+        expect(err).toBeNull()
+        expect(result!.pagination!.total).toBe(46000)
+        expect(stats.countCalls, '小窗口必须走 count()').toBe(1)
+        expect(stats.materialized, '小窗口不得整读').toBe(100)
+    })
+
+    it('大窗口（limit=25001 > PAGED_WINDOW_MAX）⇒ count=0、整候选一次读', async () => {
+        const [result, err] = await repo().list('limit=25001')
+        expect(err).toBeNull()
+        expect(result!.pagination!.total).toBe(46000)
+        expect(result!.taskEntities).toHaveLength(25001)
+        expect(stats.countCalls, '大窗口不得 count()（不得双付）').toBe(0)
+        expect(stats.materialized, '大窗口整读一次').toBe(TOTAL_ROWS)
+    })
+})
+
+describe('T813 F3：项目 / 状态视图按前缀索引取候选（不再读满整候选）', () => {
+    it('projectId=p1 ⇒ 只读该项目行（非 46000 / 50000），total 与 ids 与旧实现一致', async () => {
+        const expected = legacyFilter(parse('projectId=p1&limit=100'))
+        const [result, err] = await repo().list('projectId=p1&limit=100')
+        expect(err).toBeNull()
+        expect(result!.pagination!.total).toBe(expected.length)
+        expect(result!.taskEntities.map((e) => e.id)).toEqual(
+            expected.slice(0, 100).map((r) => r.id)
+        )
+        const indexedRows = rows.filter((r) => r.projectId === 'p1').length
+        expect(stats.materialized, 'projectId 索引候选行数').toBe(indexedRows)
+        expect(indexedRows).toBeLessThan(TOTAL_ROWS / 2)
+    })
+
+    it('state=todo ⇒ 只读该状态行（非 46000 / 50000），total 与 ids 与旧实现一致', async () => {
+        const expected = legacyFilter(parse('state=todo&limit=100'))
+        const [result, err] = await repo().list('state=todo&limit=100')
+        expect(err).toBeNull()
+        expect(result!.pagination!.total).toBe(expected.length)
+        expect(result!.taskEntities.map((e) => e.id)).toEqual(
+            expected.slice(0, 100).map((r) => r.id)
+        )
+        const indexedRows = rows.filter((r) => r.state === 'todo').length
+        expect(stats.materialized, 'state 索引候选行数').toBe(indexedRows)
+        expect(indexedRows).toBeLessThan(TOTAL_ROWS / 2)
+    })
+})
+
+describe('T813 副产物：区间索引形态仍按主键升序（id 序与旧实现一致）', () => {
+    it('isDeleted=true（deletedAt 区间游标）⇒ ids 按主键升序', async () => {
+        const expected = legacyFilter(parse('isDeleted=true&limit=50')).slice(0, 50)
+        const [result, err] = await repo().list('isDeleted=true&limit=50')
+        expect(err).toBeNull()
+        expect(result!.pagination!.total).toBe(legacyFilter(parse('isDeleted=true')).length)
+        expect(result!.taskEntities.map((e) => e.id)).toEqual(expected.map((r) => r.id))
+    })
+
+    it('isStarMarked=true（starMarkAt 区间游标）⇒ ids 按主键升序', async () => {
+        const expected = legacyFilter(parse('isStarMarked=true&limit=50')).slice(0, 50)
+        const [result, err] = await repo().list('isStarMarked=true&limit=50')
+        expect(err).toBeNull()
+        expect(result!.pagination!.total).toBe(legacyFilter(parse('isStarMarked=true')).length)
+        expect(result!.taskEntities.map((e) => e.id)).toEqual(expected.map((r) => r.id))
+    })
+})
+
 describe('T811 AC6：内容过滤不享受下推收益，但 total 必须正确', () => {
     it('name=找&limit=100 ⇒ total=4500，候选整读（46000），description 不参与过滤', async () => {
         const expectedTotal = legacyFilter(parse('name=找')).length
@@ -278,8 +382,8 @@ describe('T811 AC6：内容过滤不享受下推收益，但 total 必须正确'
         expect(err).toBeNull()
         expect(result!.pagination!.total).toBe(expectedTotal)
         expect(result!.taskEntities).toHaveLength(100)
-        // 内容路径必须整读候选（不享受只取一页）
-        expect(stats.materialized).toBe(46000)
+        // 内容路径必须整读候选（不享受只取一页；T813 起驱动索引 = `userId`，与旧实现同口径 5 万行）
+        expect(stats.materialized).toBe(TOTAL_ROWS)
         // name 逐行解密（候选数）+ 页内实体构造（name+description）
         expect(decrypt.mock.calls.length).toBeLessThanOrEqual(46000 + 200)
     })

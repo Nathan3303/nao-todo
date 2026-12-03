@@ -81,6 +81,29 @@ const matchRelativeDate = (endAt: string, relativeDate: string): boolean => {
 /** 默认组合复合索引（Dexie v6） */
 const TASK_DEFAULT_INDEX = '[userId+parentTaskId+deletedAt+archivedAt+givenUpAt]'
 
+/**
+ * 分页游标快路径的窗口上限（行；窗口 = `offset + limit`）
+ * @description 快路径（复合索引 `count()` + `offset/limit`）只在「省下的行数」抵得过它的额外成本时
+ *              才划算：`count()` 遍历 4.6 万个索引键 ≈259ms（5.6µs/键）、复合索引游标 ≈16.5µs/行、
+ *              `userId` 索引 ≈11.5µs/行 ⇒ 交叉点 ≈ (576−259)/16.5µs ≈ 1.9 万行。窗口超过此值
+ *              一律「整候选一次读 + 长度算 total」（省掉多余 `count()`，且逐行更便宜；
+ *              `limit=50000` 这类显式全量即属此类）。基线数字只作调参依据，不构成对外口径。
+ */
+const PAGED_WINDOW_MAX = 20_000
+
+/** 主键升序（= 历史 `where('userId')` 整表扫描序；索引区间游标按索引键序 ⇒ 须显式复原） */
+const compareByTaskId = (a: TaskRecord, b: TaskRecord): number =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+
+/** 驱动索引选路结果 */
+interface CandidateRoute {
+    collection: Collection<TaskRecord, string>
+    /** 是否 v6 默认组合复合索引（整候选读取时无收益 ⇒ 须回落 `userId`） */
+    usesDefaultIndex: boolean
+    /** 候选是否已按主键升序（单一等值索引 / 复合索引等值 ⇒ 是；区间索引 ⇒ 否） */
+    idOrdered: boolean
+}
+
 /** 记录层明文排序字段（无需解密；`name` / `description` 单列为内容排序） */
 const RECORD_SORT_FIELDS: ReadonlySet<string> = new Set([
     'id',
@@ -675,16 +698,58 @@ export class LocalTaskRepoImpl implements TaskRepository {
 
     /**
      * 驱动索引选路（只缩小候选，语义仍由 `applyTaskFilters` 兜底）
-     * @description 默认组合（未删/未归档/未放弃/顶层）→ v6 复合索引一次等值查询；
-     *              其余形态用既有无选择性单字段索引（parentTaskId / deletedAt / projectId / state /
-     *              starMarkAt / givenUpAt），最后回退 `userId` 扫描。⛔ 不铺复合索引矩阵。
+     * @description 顺序 = 「能走前缀索引的先走」（ADR：查询按驱动索引路由）：
+     *              ① `parentTaskId` ② 垃圾桶（`deletedAt`）③ `projectId` ④ 单值 `state`
+     *              ⑤ `starMarkAt` ⑥ `givenUpAt` ⑦ 默认组合（未删/未归档/未放弃/顶层）→ v6 复合索引
+     *              ⑧ 其余 → `userId` 全候选。默认组合**不再抢在 ③④⑤⑥ 之前**（否则项目 / 状态视图会
+     *              白读整表候选）。⛔ 不铺复合索引矩阵。
      */
-    private candidateQuery(query: Record<string, string>): {
-        collection: Collection<TaskRecord, string>
-        usesDefaultIndex: boolean
-    } {
+    private candidateQuery(query: Record<string, string>): CandidateRoute {
         const userId = this.currentUserId
         const parentTaskId = query.parentTaskId ?? ''
+        if (query.parentTaskId !== undefined) {
+            return {
+                collection: this.db.tasks.where('parentTaskId').equals(parentTaskId),
+                usesDefaultIndex: false,
+                idOrdered: true
+            }
+        }
+        if (query.isDeleted === 'true') {
+            return {
+                collection: this.db.tasks.where('deletedAt').above(''),
+                usesDefaultIndex: false,
+                idOrdered: false
+            }
+        }
+        if (query.projectId) {
+            return {
+                collection: this.db.tasks.where('projectId').equals(query.projectId),
+                usesDefaultIndex: false,
+                idOrdered: true
+            }
+        }
+        const states = query.state ? query.state.split(',').filter(Boolean) : []
+        if (states.length === 1) {
+            return {
+                collection: this.db.tasks.where('state').equals(states[0]!),
+                usesDefaultIndex: false,
+                idOrdered: true
+            }
+        }
+        if (query.isStarMarked === 'true') {
+            return {
+                collection: this.db.tasks.where('starMarkAt').above(''),
+                usesDefaultIndex: false,
+                idOrdered: false
+            }
+        }
+        if (query.isGivenUp === 'true') {
+            return {
+                collection: this.db.tasks.where('givenUpAt').above(''),
+                usesDefaultIndex: false,
+                idOrdered: false
+            }
+        }
         const isDefaultCombo =
             query.isDeleted !== 'true' &&
             query.includeArchived !== 'true' &&
@@ -696,49 +761,14 @@ export class LocalTaskRepoImpl implements TaskRepository {
                 collection: this.db.tasks
                     .where(TASK_DEFAULT_INDEX)
                     .equals([userId, '', '', '', '']),
-                usesDefaultIndex: true
-            }
-        }
-        if (query.parentTaskId !== undefined) {
-            return {
-                collection: this.db.tasks.where('parentTaskId').equals(parentTaskId),
-                usesDefaultIndex: false
-            }
-        }
-        if (query.isDeleted === 'true') {
-            return {
-                collection: this.db.tasks.where('deletedAt').above(''),
-                usesDefaultIndex: false
-            }
-        }
-        if (query.projectId) {
-            return {
-                collection: this.db.tasks.where('projectId').equals(query.projectId),
-                usesDefaultIndex: false
-            }
-        }
-        const states = query.state ? query.state.split(',').filter(Boolean) : []
-        if (states.length === 1) {
-            return {
-                collection: this.db.tasks.where('state').equals(states[0]!),
-                usesDefaultIndex: false
-            }
-        }
-        if (query.isStarMarked === 'true') {
-            return {
-                collection: this.db.tasks.where('starMarkAt').above(''),
-                usesDefaultIndex: false
-            }
-        }
-        if (query.isGivenUp === 'true') {
-            return {
-                collection: this.db.tasks.where('givenUpAt').above(''),
-                usesDefaultIndex: false
+                usesDefaultIndex: true,
+                idOrdered: true
             }
         }
         return {
             collection: this.db.tasks.where('userId').equals(userId),
-            usesDefaultIndex: false
+            usesDefaultIndex: false,
+            idOrdered: true
         }
     }
 
@@ -846,45 +876,60 @@ export class LocalTaskRepoImpl implements TaskRepository {
             ) {
                 return [{ ...(await this.listByEntities(query, page, limit)) }, null]
             }
-            const { collection, usesDefaultIndex } = this.candidateQuery(query)
+            const route = this.candidateQuery(query)
             const hasContentWork =
                 query.name !== undefined ||
                 query.description !== undefined ||
                 (sort !== null && CONTENT_SORT_FIELDS.has(sort.field))
+            const offset = (page - 1) * limit
+            // 残差谓词（无单字段索引可用）⇒ 索引只能给「同站候选」，无窗口跳过收益
+            const hasResidual =
+                Boolean(query.state || query.priority || query.projectId) ||
+                query.tagId !== undefined ||
+                query.relativeDate !== undefined ||
+                query.isStarMarked !== undefined
+
+            // 分页游标快路径：只有「默认组合索引 + 无残差谓词 + 无排序 + 窗口不大」时才真正
+            // 省得下读行数（见 `PAGED_WINDOW_MAX`）；total 仍为排序后切片前总数（`count()`）。
+            if (
+                !hasContentWork &&
+                sort === null &&
+                route.usesDefaultIndex &&
+                !hasResidual &&
+                offset + limit <= PAGED_WINDOW_MAX
+            ) {
+                const total = await route.collection.count()
+                const records = await route.collection.offset(offset).limit(limit).toArray()
+                const taskEntities: TaskEntity[] = []
+                for (const record of records) taskEntities.push(await taskRecordToEntity(record))
+                return [{ taskEntities, pagination: buildPagination(total, page, limit) }, null]
+            }
+
+            // 整候选路径：必须读满候选时复合索引无收益（逐行 ~43% 更贵）⇒ 回落 `userId`
+            // （ids 序列不变；total 用长度，省掉一次多余 `count()`）。
+            const source = route.usesDefaultIndex
+                ? this.db.tasks.where('userId').equals(this.currentUserId)
+                : route.collection
+            const readsIdOrdered = route.idOrdered || route.usesDefaultIndex
+            const candidates = this.applyTaskFilters(await source.toArray(), query)
 
             if (!hasContentWork) {
-                // 无残差谓词 + 无排序 ⇒ 索引序（主键升序）可直接 count + offset/limit：
-                // 只 materialize 页内行（结构性收益的主路径）。
-                const hasResidual =
-                    Boolean(query.state || query.priority || query.projectId) ||
-                    query.tagId !== undefined ||
-                    query.relativeDate !== undefined ||
-                    query.isStarMarked !== undefined
-                if (sort === null && usesDefaultIndex && !hasResidual) {
-                    const total = await collection.count()
-                    const records = await collection
-                        .offset((page - 1) * limit)
-                        .limit(limit)
-                        .toArray()
-                    const taskEntities: TaskEntity[] = []
-                    for (const record of records)
-                        taskEntities.push(await taskRecordToEntity(record))
-                    return [{ taskEntities, pagination: buildPagination(total, page, limit) }, null]
-                }
-                const candidates = this.applyTaskFilters(await collection.toArray(), query)
-                const sorted = sort ? [...candidates].sort(compareTaskRecords(sort)) : candidates
+                const ordered = readsIdOrdered ? candidates : [...candidates].sort(compareByTaskId)
+                const sorted = sort ? [...ordered].sort(compareTaskRecords(sort)) : ordered
                 const total = sorted.length
-                const paged = sorted.slice((page - 1) * limit, page * limit)
+                const paged = sorted.slice(offset, offset + limit)
                 const taskEntities: TaskEntity[] = []
                 for (const record of paged) taskEntities.push(await taskRecordToEntity(record))
                 return [{ taskEntities, pagination: buildPagination(total, page, limit) }, null]
             }
 
-            const candidates = this.applyTaskFilters(await collection.toArray(), query)
             const rows = await this.decryptContentRows(candidates, query, sort)
-            const sorted = sort ? [...rows].sort(compareContentRows(sort)) : rows
+            const orderedRows = readsIdOrdered
+                ? rows
+                : [...rows].sort((a, b) => compareByTaskId(a.record, b.record))
+            const sorted = sort ? [...orderedRows].sort(compareContentRows(sort)) : orderedRows
             const total = sorted.length
-            const paged = sorted.slice((page - 1) * limit, page * limit)
+            const paged = sorted.slice(offset, offset + limit)
             const taskEntities: TaskEntity[] = []
             for (const row of paged) taskEntities.push(await taskRecordToEntity(row.record))
             return [{ taskEntities, pagination: buildPagination(total, page, limit) }, null]
