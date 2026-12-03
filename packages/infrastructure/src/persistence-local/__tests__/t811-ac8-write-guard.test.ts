@@ -293,6 +293,16 @@ describe('T811 AC8：tasks 写入归一源级守卫', () => {
         expect(scanSources(sources)).toEqual([])
     })
 
+    it('定位器自检：真实 converter 体非空且含锚点（落点改名 / 重构 ⇒ 本判据必红，不得静默空转）', () => {
+        const converterPath = '/packages/infrastructure/src/persistence-local/converters/task.ts'
+        const source = sources[converterPath]
+        expect(source, '真实 converter 源文件必须被 ?raw 扫到').toBeTruthy()
+        const body = extractConverterBody(source!)
+        expect(body, 'taskEntityToRecord 定位器不得静默空转（返回空即视为失配）').toBeTruthy()
+        expect(body!).toContain('toRecordStamp')
+        expect(body!).toContain('deletedAt:')
+    })
+
     it('变异自证：裸 null 写入 ⇒ 必红（合规写法 ⇒ 必绿）', () => {
         const violating = {
             '/fake/repo.ts': `
