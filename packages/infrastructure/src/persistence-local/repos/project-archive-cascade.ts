@@ -71,7 +71,8 @@ export const cascadeProjectArchive = async (
                 }
                 const nextTask = {
                     ...taskRecord,
-                    archivedAt: action === 'archive' ? now : null,
+                    // 记录层归一（v6 复合索引）：空归档戳写 `''`，⛔ 不写 null（不进索引 ⇒ 列表缺行）
+                    archivedAt: action === 'archive' ? now : '',
                     updatedAt: now
                 }
                 await putWithSyncBase(db.tasks, nextTask)

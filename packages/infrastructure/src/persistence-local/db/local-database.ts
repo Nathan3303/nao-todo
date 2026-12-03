@@ -1,9 +1,10 @@
 import Dexie, { type Table } from 'dexie'
+import { isGivenUpBy } from '@nao-todo/domain-task'
 import { resolveUserIdFromStoredJwt } from '../session/local-session'
 
 /**
  * 本地数据库记录类型
- * @description 敏感字段（name/description/content 等）以 AES-GCM 密文（base64 字符串）存储，
+ * @description 敏感字段（name/description/content 等）以 `plain:` 直通落库（历史密文仍可真解密），
  *              结构字段（id/时间戳/状态/外键/排序/userId）明文以保索引与排序。
  *              userId 为数据归属用户（JWT payload 中的雪花 ID 字符串），多用户数据按用户隔离。
  */
@@ -514,6 +515,45 @@ export class NaoTodoLocalDatabase extends Dexie {
             syncCursor: '&id, userId',
             auditLogs: '++seq, userId, [userId+entity+entityId], [userId+at]'
         })
+        // v6：任务列表索引下推（Issue #376）
+        // · `tasks` 新增复合索引 `[userId+parentTaskId+deletedAt+archivedAt+givenUpAt]`
+        //   —— 默认组合（未删/未归档/未放弃/顶层）一次等值查询取候选，`limit` 才真正生效。
+        // · 同一 `versionchange` 事务内把索引字段归一为 `''`（null/undefined 不是 IDB 合法键 ⇒
+        //   不归一则这些行不进索引 ⇒ 列表缺行）；`givenUpAt` 按 `isGivenUpBy` 口径（非法日期 = 未放弃）。
+        // · 其余 15 表 stores 逐字不改 ⇒ 老库升级后业务表零变化。
+        this.version(6)
+            .stores({
+                projects: '&id, userId, deletedAt, archivedAt',
+                projectPreferences: '&id, userId, projectId',
+                tags: '&id, userId, deletedAt',
+                tagPreferences: '&id, userId, tagId',
+                tasks: '&id, userId, parentTaskId, projectId, state, startAt, endAt, archivedAt, starMarkAt, givenUpAt, remindAt, deletedAt, [userId+parentTaskId+deletedAt+archivedAt+givenUpAt]',
+                taskCheckItems: '&id, userId, taskId',
+                taskComments: '&id, userId, taskId',
+                pomodoros: '&id, userId, archivedAt, deletedAt',
+                pomodoroRecords: '&id, userId, sessionId, pomodoroId, taskId, startAt, endAt',
+                users: '&id, userId',
+                userConfigs: '&id, userId',
+                meta: '&id',
+                deletionSchedules: '&id',
+                syncQueue: '&id, userId, table, retryCount',
+                syncCursor: '&id, userId',
+                auditLogs: '++seq, userId, [userId+entity+entityId], [userId+at]'
+            })
+            .upgrade(async (tx) => {
+                await tx
+                    .table('tasks')
+                    .toCollection()
+                    .modify((record: Record<string, unknown>) => {
+                        // 只有空键会从索引消失；非字符串（如 Date）是合法 IDB 键 ⇒ 原样保留。
+                        for (const key of ['parentTaskId', 'deletedAt', 'archivedAt']) {
+                            if (record[key] === null || record[key] === undefined) record[key] = ''
+                        }
+                        const givenUpAt = record.givenUpAt
+                        if (typeof givenUpAt !== 'string' || !isGivenUpBy(givenUpAt))
+                            record.givenUpAt = ''
+                    })
+            })
     }
 }
 

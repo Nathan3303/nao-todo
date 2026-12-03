@@ -15,6 +15,7 @@ import {
     type MetaRecord
 } from '../persistence-local/db/local-database'
 import { localSession } from '../persistence-local/session/local-session'
+import { isAbsentStamp } from '../persistence-local/utils'
 import { findConflictEntity } from './conflict-entity-registry'
 import { recordRemoteWriteAudit } from './audit-log'
 import { SNAPSHOT_TEXT_LIMIT, truncateSnapshotValues } from './text-snapshot'
@@ -575,7 +576,10 @@ export const resolveConflictKeepServer = async (
         const evictedCount = metaRecord?.conflictJournalEvictedCount
         // 例外②：删除中 ⇒ 不复活（不动行），保留删除意图，条目清（删除优先）
         //   ⚠️ 必须先于例外①：删除也是一次本地新写入（`localUpdatedAt` > 条目 `at`），但它不是「新编辑」
-        const deleting = queued?.action === 'delete' || (currentRecord?.deletedAt ?? null) !== null
+        // 记录层归一后「未删」= null（旧库）/ ''（v6 写入）⇒ 必须走同族谓词，⛔ 不能只比 null
+        const deleting =
+            queued?.action === 'delete' ||
+            !isAbsentStamp(currentRecord?.deletedAt as string | null | undefined)
         if (deleting) {
             await localDatabase.meta.put({
                 id: conflictJournalId(userId),

@@ -10,6 +10,7 @@ import {
 } from '@nao-todo/domain-task'
 import type { TaskUpdateOrigin } from '@nao-todo/domain-task'
 import type { GoAsync } from '@nao-todo/shared'
+import type { Collection } from 'dexie'
 import dayjs from 'dayjs'
 import {
     taskCheckItemEntityToRecord,
@@ -19,12 +20,13 @@ import {
     taskEntityToRecord,
     taskRecordToEntity
 } from '../converters/task'
-import type { NaoTodoLocalDatabase } from '../db/local-database'
+import type { NaoTodoLocalDatabase, TaskRecord } from '../db/local-database'
 import { localDatabase } from '../db/local-database'
 import { putWithSyncBase, putWithSyncBaseAndEnqueue } from './put-with-sync-base'
 import { cascadeProjectArchive } from './project-archive-cascade'
 import { localSession } from '../session/local-session'
 import { isAbsentStamp, isNotDeleted } from '../utils'
+import { cryptoService } from '../crypto/crypto-service'
 import { snowflake } from '../../persistence-sync/snowflake'
 import { nowCalibratedIso } from '../../persistence-sync/sync-config'
 import { pickOverwrittenFields, recordEditOverwrite } from '../../persistence-sync/edit-overwrite'
@@ -76,10 +78,164 @@ const matchRelativeDate = (endAt: string, relativeDate: string): boolean => {
     }
 }
 
+/** 默认组合复合索引（Dexie v6） */
+const TASK_DEFAULT_INDEX = '[userId+parentTaskId+deletedAt+archivedAt+givenUpAt]'
+
+/**
+ * 分页游标快路径的窗口上限（行；窗口 = `offset + limit`）
+ * @description 快路径（复合索引 `count()` + `offset/limit`）只在「省下的行数」抵得过它的额外成本时
+ *              才划算：`count()` 遍历 4.6 万个索引键 ≈259ms（5.6µs/键）、复合索引游标 ≈16.5µs/行、
+ *              `userId` 索引 ≈11.5µs/行 ⇒ 交叉点 ≈ (576−259)/16.5µs ≈ 1.9 万行。窗口超过此值
+ *              一律「整候选一次读 + 长度算 total」（省掉多余 `count()`，且逐行更便宜；
+ *              `limit=50000` 这类显式全量即属此类）。基线数字只作调参依据，不构成对外口径。
+ */
+const PAGED_WINDOW_MAX = 20_000
+
+/**
+ * 分页游标快路径的 offset 上限（行；边界含）
+ * @description 复合索引 `offset(n)` 的 `cursor.advance` 在 CI 口径（fake-indexeddb）下随 n 近二次增长：
+ *              5 万行夹具实测（ms）0→3 · 100→224 · 200→492 · 500→1866 · 1000→6307 · 1900→20440；
+ *              而 `count()`≈308ms、整读 `where('userId')` 全候选≈680ms ⇒ 快路径总成本 ≈ 308 + cost(n)。
+ *              交叉点 = cost(n) 与整读相当 ⇒ n ≈ **100**（n=100 总 543ms < 整读 ≈700ms；n=200 总 815ms >
+ *              700ms；未加本上限时 `page=20` 实测 20845ms）。故 `offset <= 100` 走快路径，更深页整读。
+ *              `offset = 0` 恒满足 ⇒ 首屏（本次收益主体）不受影响（与 `limit` 无关，仅受
+ *              `PAGED_WINDOW_MAX` 约束）。⚠️ 数字取自 fake-indexeddb；浏览器原生 `advance` 可能更便宜
+ *              ⇒ 本上限**偏保守**，浏览器实测后可上调（只调常量，不动语义）。
+ */
+const PAGED_OFFSET_MAX = 100
+
+/** 主键升序（= 历史 `where('userId')` 整表扫描序；索引区间游标按索引键序 ⇒ 须显式复原） */
+const compareByTaskId = (a: TaskRecord, b: TaskRecord): number =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+
+/** 驱动索引选路结果 */
+interface CandidateRoute {
+    collection: Collection<TaskRecord, string>
+    /** 是否 v6 默认组合复合索引（整候选读取时无收益 ⇒ 须回落 `userId`） */
+    usesDefaultIndex: boolean
+    /** 候选是否已按主键升序（单一等值索引 / 复合索引等值 ⇒ 是；区间索引 ⇒ 否） */
+    idOrdered: boolean
+}
+
+/** 记录层明文排序字段（无需解密；`name` / `description` 单列为内容排序） */
+const RECORD_SORT_FIELDS: ReadonlySet<string> = new Set([
+    'id',
+    'userId',
+    'parentTaskId',
+    'state',
+    'priority',
+    'startAt',
+    'endAt',
+    'projectId',
+    'tags',
+    'archivedAt',
+    'starMarkAt',
+    'givenUpAt',
+    'remindAt',
+    'remindRepeat',
+    'remindTime',
+    'remindWeekdays',
+    'checkItemCount',
+    'commentCount',
+    'subtaskCount',
+    'sortId',
+    'createdAt',
+    'updatedAt',
+    'deletedAt'
+])
+
+/** 内容排序字段（必须先解密） */
+const CONTENT_SORT_FIELDS: ReadonlySet<string> = new Set(['name', 'description'])
+
+/** 记录层时间戳字段：`''` 与 `null` 同一空值语义（读边界 `''`→null） */
+const STAMP_SORT_FIELDS: ReadonlySet<string> = new Set([
+    'deletedAt',
+    'archivedAt',
+    'starMarkAt',
+    'givenUpAt'
+])
+
+interface TaskSortSpec {
+    field: string
+    dir: 1 | -1
+}
+
+interface ContentRow {
+    record: TaskRecord
+    name?: string
+    description?: string
+}
+
+/** 解析排序串（`field:order`）；无 `:` ⇒ 不排序（与既有语义一致） */
+const parseTaskSort = (raw?: string): TaskSortSpec | null => {
+    if (!raw) return null
+    const sep = raw.indexOf(':')
+    if (sep <= 0) return null
+    return { field: raw.slice(0, sep), dir: raw.slice(sep + 1) === 'desc' ? -1 : 1 }
+}
+
+/** priority 语义序（单一来源 `prioritySNMap`；非白名单值归 low） */
+const priorityRank = (value: unknown): number =>
+    (prioritySNMap as Record<string, number>)[String(value)] ?? prioritySNMap.low
+
+/** 与旧整实体路径逐字一致的比较口径（空值排末 / priority 语义序 / 同档返回 0） */
+const compareTaskValues = (av: unknown, bv: unknown, dir: number, isPriority: boolean): number => {
+    if (av === bv) return 0
+    if (av === null || av === undefined) return 1
+    if (bv === null || bv === undefined) return -1
+    if (isPriority) return (priorityRank(av) - priorityRank(bv)) * dir
+    if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir
+    return (
+        String(av as string | number | boolean).localeCompare(
+            String(bv as string | number | boolean)
+        ) * dir
+    )
+}
+
+/** 记录层排序取值：归一后 `''` ⇒ null（与实体层同形） */
+const recordSortValue = (record: TaskRecord, field: string): unknown => {
+    const value = (record as unknown as Record<string, unknown>)[field]
+    if (STAMP_SORT_FIELDS.has(field) && value === '') return null
+    return value
+}
+
+const compareTaskRecords =
+    (spec: TaskSortSpec) =>
+    (a: TaskRecord, b: TaskRecord): number =>
+        compareTaskValues(
+            recordSortValue(a, spec.field),
+            recordSortValue(b, spec.field),
+            spec.dir,
+            spec.field === 'priority'
+        )
+
+const contentSortValue = (row: ContentRow, field: string): unknown => {
+    if (field === 'name') return row.name
+    if (field === 'description') return row.description
+    return recordSortValue(row.record, field)
+}
+
+const compareContentRows =
+    (spec: TaskSortSpec) =>
+    (a: ContentRow, b: ContentRow): number =>
+        compareTaskValues(
+            contentSortValue(a, spec.field),
+            contentSortValue(b, spec.field),
+            spec.dir,
+            false
+        )
+
+const buildPagination = (total: number, page: number, limit: number) => ({
+    total,
+    page,
+    limit,
+    maxPage: Math.max(1, Math.ceil(total / limit))
+})
+
 /**
  * 本地任务仓储实现
- * @description 基于 IndexedDB（dexie）。结构字段明文保索引，name/description 加密后
- *              仅能在解密阶段做内容过滤（本地数据量小，可接受）。
+ * @description 基于 IndexedDB（dexie）。结构字段明文保索引；name/description 以 `plain:` 直通落库
+ *              （历史密文仍可解），内容过滤必须先解出明文 ⇒ 走内容路径（不享受只解一页）。
  */
 export class LocalTaskRepoImpl implements TaskRepository {
     constructor(private db: NaoTodoLocalDatabase = localDatabase) {}
@@ -436,7 +592,8 @@ export class LocalTaskRepoImpl implements TaskRepository {
                     const now = nowCalibratedIso()
                     const nextTask = {
                         ...record,
-                        archivedAt: null,
+                        // 记录层归一（v6 复合索引）：空归档戳写 `''`，⛔ 不写 null（不进索引 ⇒ 列表缺行）
+                        archivedAt: '',
                         projectId: movedToInbox ? 'inbox' : record.projectId,
                         updatedAt: now
                     }
@@ -477,129 +634,320 @@ export class LocalTaskRepoImpl implements TaskRepository {
         }
     }
 
+    /**
+     * 记录层结构过滤（明文，不解密）
+     * @description 先按当前用户隔离，再逐条应用既有语义（默认排除已删/归档/放弃；`includeArchived`
+     *              优先级高于 `isArchived`；`state` / `priority` 多值；脏 priority 归 low；顶层默认）。
+     *              索引只负责「缩小候选」，语义判定一律以本函数为准（幂等重放）。
+     */
+    private applyTaskFilters(records: TaskRecord[], query: Record<string, string>): TaskRecord[] {
+        const userId = this.currentUserId
+        const filtered = records.filter((r) => r.userId === userId)
+        let result = filtered
+        if (query.isDeleted === 'true') {
+            result = result.filter((r) => !isNotDeleted(r.deletedAt))
+        } else {
+            // 默认（未传）或 isDeleted=false：不查询已删除任务（含子任务——行级过滤，父/子一视同仁；对齐项目仓库默认语义）
+            result = result.filter((r) => isNotDeleted(r.deletedAt))
+        }
+        if (query.includeArchived === 'true') {
+            // P2 / ADR §15.2：`includeArchived=true` ⇒ **不按归档态过滤**（包含已归档），
+            // 优先级高于 `isArchived`（正向信号，覆盖 L1 默认排除）
+        } else if (query.isArchived === 'true') {
+            result = result.filter((r) => !isAbsentStamp(r.archivedAt))
+        } else {
+            // L1（ADR §3.2 / Q2）：`isArchived` 未传 ⇒ **默认排除归档**（视同 'false'）
+            // ⇒ 单一杠杆覆盖清单视图 + 内置视图；显式 'true' 才包含
+            result = result.filter((r) => isAbsentStamp(r.archivedAt))
+        }
+        if (query.isStarMarked === 'true') {
+            result = result.filter((r) => !isAbsentStamp(r.starMarkAt))
+        } else if (query.isStarMarked === 'false') {
+            result = result.filter((r) => isAbsentStamp(r.starMarkAt))
+        }
+        // 已放弃判定：givenUpAt 非空且为有效日期（undefined/null/'' 均视为未放弃，
+        // 规避 dayjs(undefined) 视为当前时间的陷阱）
+        const isGivenUp = (r: TaskRecord) => Boolean(r.givenUpAt) && dayjs(r.givenUpAt).isValid()
+        if (query.isGivenUp === 'true') {
+            result = result.filter(isGivenUp)
+        } else {
+            // 未传（普通视图默认）或 isGivenUp=false：不查询已放弃任务
+            result = result.filter((r) => !isGivenUp(r))
+        }
+        // state 支持逗号分隔多值（与后端语义一致，如 'todo,in-progress'）
+        if (query.state) {
+            const states = query.state.split(',').filter(Boolean)
+            result = result.filter((r) => states.includes(r.state))
+        }
+        if (query.priority) {
+            // priority 支持逗号分隔多值（与 state 一致，如 'high,urgent'）
+            const priorities = query.priority.split(',').filter(Boolean)
+            result = result.filter((r) => {
+                if (priorities.includes(r.priority)) return true
+                // R-J（PRD `2026-11-01-kanban-column-paging` D1）：含 `low` 时把 `prioritySNMap`
+                // 白名单外的**脏值**（null / '' / 未知串）也归入 low —— 看板「低」列按列查库后
+                // 脏值否则会消失（`t608-ac4` 回归）。⚠️ 有意行为变化：列表 / 表格按「低」筛选
+                // 也会带出脏值（更正确，已记入 `v1.16.2` 发版说明「请留意」）。
+                // 读取归类 ≠ 写回归一：库中原值不动，只有真拖拽落列时才写入合法档位。
+                return (
+                    priorities.includes('low') &&
+                    !(TASK_PRIORITIES as readonly string[]).includes(r.priority)
+                )
+            })
+        }
+        if (query.projectId) result = result.filter((r) => r.projectId === query.projectId)
+        // 未传 parentTaskId 时默认只查顶层任务（parentTaskId 为空），
+        // 子任务仅在任务详情面板按 parentTaskId 查询（与后端语义一致）
+        const parentTaskId = query.parentTaskId ?? ''
+        result = result.filter((r) => r.parentTaskId === parentTaskId)
+        const tagId = query.tagId
+        if (tagId !== undefined) result = result.filter((r) => r.tags.includes(tagId))
+        const relativeDate = query.relativeDate
+        if (relativeDate !== undefined) {
+            result = result.filter((r) => matchRelativeDate(r.endAt, relativeDate))
+        }
+        return result
+    }
+
+    /**
+     * 驱动索引选路（只缩小候选，语义仍由 `applyTaskFilters` 兜底）
+     * @description 顺序 = 「能走前缀索引的先走」（ADR：查询按驱动索引路由）：
+     *              ① `parentTaskId` ② 垃圾桶（`deletedAt`）③ `projectId` ④ 单值 `state`
+     *              ⑤ `starMarkAt` ⑥ `givenUpAt` ⑦ 默认组合（未删/未归档/未放弃/顶层）→ v6 复合索引
+     *              ⑧ 其余 → `userId` 全候选。默认组合**不再抢在 ③④⑤⑥ 之前**（否则项目 / 状态视图会
+     *              白读整表候选）。⛔ 不铺复合索引矩阵。
+     */
+    private candidateQuery(query: Record<string, string>): CandidateRoute {
+        const userId = this.currentUserId
+        const parentTaskId = query.parentTaskId ?? ''
+        if (query.parentTaskId !== undefined) {
+            return {
+                collection: this.db.tasks.where('parentTaskId').equals(parentTaskId),
+                usesDefaultIndex: false,
+                idOrdered: true
+            }
+        }
+        if (query.isDeleted === 'true') {
+            return {
+                collection: this.db.tasks.where('deletedAt').above(''),
+                usesDefaultIndex: false,
+                idOrdered: false
+            }
+        }
+        if (query.projectId) {
+            return {
+                collection: this.db.tasks.where('projectId').equals(query.projectId),
+                usesDefaultIndex: false,
+                idOrdered: true
+            }
+        }
+        const states = query.state ? query.state.split(',').filter(Boolean) : []
+        if (states.length === 1) {
+            return {
+                collection: this.db.tasks.where('state').equals(states[0]!),
+                usesDefaultIndex: false,
+                idOrdered: true
+            }
+        }
+        if (query.isStarMarked === 'true') {
+            return {
+                collection: this.db.tasks.where('starMarkAt').above(''),
+                usesDefaultIndex: false,
+                idOrdered: false
+            }
+        }
+        if (query.isGivenUp === 'true') {
+            return {
+                collection: this.db.tasks.where('givenUpAt').above(''),
+                usesDefaultIndex: false,
+                idOrdered: false
+            }
+        }
+        const isDefaultCombo =
+            query.isDeleted !== 'true' &&
+            query.includeArchived !== 'true' &&
+            query.isArchived !== 'true' &&
+            query.isGivenUp !== 'true' &&
+            parentTaskId === ''
+        if (isDefaultCombo) {
+            return {
+                collection: this.db.tasks
+                    .where(TASK_DEFAULT_INDEX)
+                    .equals([userId, '', '', '', '']),
+                usesDefaultIndex: true,
+                idOrdered: true
+            }
+        }
+        return {
+            collection: this.db.tasks.where('userId').equals(userId),
+            usesDefaultIndex: false,
+            idOrdered: true
+        }
+    }
+
+    /**
+     * 内容路径：按需解密（name 全量 → 命中才解 description），并缓存明文供排序 / 过滤
+     * @description 内容过滤与内容排序**不享受**只解一页（`total` 必须全量判定）；
+     *              但页内实体构造仍由调用方只对页内行执行。
+     */
+    private async decryptContentRows(
+        candidates: TaskRecord[],
+        query: Record<string, string>,
+        sort: TaskSortSpec | null
+    ): Promise<ContentRow[]> {
+        let rows: ContentRow[] = candidates.map((record) => ({ record }))
+        const nameFilter = query.name
+        if (nameFilter !== undefined) {
+            const kept: ContentRow[] = []
+            for (const row of rows) {
+                const name = await cryptoService.decrypt(row.record.name)
+                if (name.includes(nameFilter)) kept.push({ ...row, name })
+            }
+            rows = kept
+        }
+        if (sort?.field === 'name') {
+            for (const row of rows) {
+                if (row.name === undefined) row.name = await cryptoService.decrypt(row.record.name)
+            }
+        }
+        const descriptionFilter = query.description
+        if (descriptionFilter !== undefined) {
+            const kept: ContentRow[] = []
+            for (const row of rows) {
+                const description = await cryptoService.decrypt(row.record.description)
+                if (description.includes(descriptionFilter)) kept.push({ ...row, description })
+            }
+            rows = kept
+        }
+        if (sort?.field === 'description') {
+            for (const row of rows) {
+                if (row.description === undefined)
+                    row.description = await cryptoService.decrypt(row.record.description)
+            }
+        }
+        return rows
+    }
+
+    /**
+     * 旧整实体路径（回退口）：未知 / 实体 getter 排序字段（如 `isDone`）走此路径
+     * @description 与改动前逐字一致的语义（全量解密 → 内容过滤 → 实体排序 → 切片），
+     *              用于保证「不得抛错、不得静默错序」。
+     */
+    private async listByEntities(
+        query: Record<string, string>,
+        page: number,
+        limit: number
+    ): Promise<{ taskEntities: TaskEntity[]; pagination?: Pagination }> {
+        const all = await this.db.tasks.where('userId').equals(this.currentUserId).toArray()
+        const records = this.applyTaskFilters(all, query)
+        const entities: TaskEntity[] = []
+        for (const record of records) {
+            entities.push(await taskRecordToEntity(record))
+        }
+        let result = entities
+        const nameFilter = query.name
+        if (nameFilter !== undefined) {
+            result = result.filter((e) => e.name.includes(nameFilter))
+        }
+        const descriptionFilter = query.description
+        if (descriptionFilter !== undefined) {
+            result = result.filter((e) => e.description.includes(descriptionFilter))
+        }
+        if (query.sort) {
+            const sep = query.sort.indexOf(':')
+            if (sep > 0) {
+                const field = query.sort.slice(0, sep)
+                const dir = query.sort.slice(sep + 1) === 'desc' ? -1 : 1
+                const isPrioritySort = field === 'priority'
+                result.sort((a, b) => {
+                    const av = (a as unknown as Record<string, unknown>)[field]
+                    const bv = (b as unknown as Record<string, unknown>)[field]
+                    return compareTaskValues(av, bv, dir, isPrioritySort)
+                })
+            }
+        }
+        const total = result.length
+        return {
+            taskEntities: result.slice((page - 1) * limit, page * limit),
+            pagination: buildPagination(total, page, limit)
+        }
+    }
+
     async list(
         queryString?: string
     ): GoAsync<{ taskEntities: TaskEntity[]; pagination?: Pagination }> {
         try {
             const query = parseListQuery(queryString)
-            // 1. 结构字段过滤（明文，走索引语义；先按当前用户隔离）
-            let records = await this.db.tasks.where('userId').equals(this.currentUserId).toArray()
-            if (query.isDeleted === 'true') {
-                records = records.filter((r) => !isNotDeleted(r.deletedAt))
-            } else {
-                // 默认（未传）或 isDeleted=false：不查询已删除任务（含子任务——行级过滤，父/子一视同仁；对齐项目仓库默认语义）
-                records = records.filter((r) => isNotDeleted(r.deletedAt))
-            }
-            if (query.includeArchived === 'true') {
-                // P2 / ADR §15.2：`includeArchived=true` ⇒ **不按归档态过滤**（包含已归档），
-                // 优先级高于 `isArchived`（正向信号，覆盖 L1 默认排除）
-            } else if (query.isArchived === 'true') {
-                records = records.filter((r) => !isAbsentStamp(r.archivedAt))
-            } else {
-                // L1（ADR §3.2 / Q2）：`isArchived` 未传 ⇒ **默认排除归档**（视同 'false'）
-                // ⇒ 单一杠杆覆盖清单视图 + 内置视图；显式 'true' 才包含
-                records = records.filter((r) => isAbsentStamp(r.archivedAt))
-            }
-            if (query.isStarMarked === 'true') {
-                records = records.filter((r) => !isAbsentStamp(r.starMarkAt))
-            } else if (query.isStarMarked === 'false') {
-                records = records.filter((r) => isAbsentStamp(r.starMarkAt))
-            }
-            // 已放弃判定：givenUpAt 非空且为有效日期（undefined/null/'' 均视为未放弃，
-            // 规避 dayjs(undefined) 视为当前时间的陷阱）
-            const isGivenUp = (r: { givenUpAt: string | null }) =>
-                Boolean(r.givenUpAt) && dayjs(r.givenUpAt).isValid()
-            if (query.isGivenUp === 'true') {
-                records = records.filter(isGivenUp)
-            } else {
-                // 未传（普通视图默认）或 isGivenUp=false：不查询已放弃任务
-                records = records.filter((r) => !isGivenUp(r))
-            }
-            // state 支持逗号分隔多值（与后端语义一致，如 'todo,in-progress'）
-            if (query.state) {
-                const states = query.state.split(',').filter(Boolean)
-                records = records.filter((r) => states.includes(r.state))
-            }
-            if (query.priority) {
-                // priority 支持逗号分隔多值（与 state 一致，如 'high,urgent'）
-                const priorities = query.priority.split(',').filter(Boolean)
-                records = records.filter((r) => {
-                    if (priorities.includes(r.priority)) return true
-                    // R-J（PRD `2026-11-01-kanban-column-paging` D1）：含 `low` 时把 `prioritySNMap`
-                    // 白名单外的**脏值**（null / '' / 未知串）也归入 low —— 看板「低」列按列查库后
-                    // 脏值否则会消失（`t608-ac4` 回归）。⚠️ 有意行为变化：列表 / 表格按「低」筛选
-                    // 也会带出脏值（更正确，已记入 `v1.16.2` 发版说明「请留意」）。
-                    // 读取归类 ≠ 写回归一：库中原值不动，只有真拖拽落列时才写入合法档位。
-                    return (
-                        priorities.includes('low') &&
-                        !(TASK_PRIORITIES as readonly string[]).includes(r.priority)
-                    )
-                })
-            }
-            if (query.projectId) records = records.filter((r) => r.projectId === query.projectId)
-            // 未传 parentTaskId 时默认只查顶层任务（parentTaskId 为空），
-            // 子任务仅在任务详情面板按 parentTaskId 查询（与后端语义一致）
-            const parentTaskId = query.parentTaskId ?? ''
-            records = records.filter((r) => r.parentTaskId === parentTaskId)
-            const tagId = query.tagId
-            if (tagId !== undefined) records = records.filter((r) => r.tags.includes(tagId))
-            const relativeDate = query.relativeDate
-            if (relativeDate !== undefined) {
-                records = records.filter((r) => matchRelativeDate(r.endAt, relativeDate))
-            }
-            // 2. 解密
-            const entities: TaskEntity[] = []
-            for (const record of records) {
-                entities.push(await taskRecordToEntity(record))
-            }
-            // 3. 内容字段过滤（需解密后）
-            let result = entities
-            const nameFilter = query.name
-            if (nameFilter !== undefined) {
-                result = result.filter((e) => e.name.includes(nameFilter))
-            }
-            const descriptionFilter = query.description
-            if (descriptionFilter !== undefined) {
-                result = result.filter((e) => e.description.includes(descriptionFilter))
-            }
-            // 4. 排序（sort 格式为 field:order，与 domain 层序列化及后端契约一致，如 createdAt:desc）
-            if (query.sort) {
-                const sep = query.sort.indexOf(':')
-                if (sep > 0) {
-                    const field = query.sort.slice(0, sep)
-                    const order = query.sort.slice(sep + 1)
-                    const dir = order === 'desc' ? -1 : 1
-                    // DEF-11：priority 按**语义序**（紧急 → 高 → 中 → 低）比较，不用字符串字母序。
-                    // 序的单一来源 = domain 既有 `prioritySNMap`；非白名单值（'' / 其它脏值）
-                    // 与 low 同档，与视图转换层 `DEFAULT_TASK_PRIORITY` 的兜底口径一致。
-                    // 同档返回 0 ⇒ 交给 Array#sort 的稳定性保持既有次序（不抖动）。
-                    const isPrioritySort = field === 'priority'
-                    const priorityRank = (value: unknown): number =>
-                        (prioritySNMap as Record<string, number>)[String(value)] ??
-                        prioritySNMap.low
-                    result.sort((a, b) => {
-                        const av = (a as unknown as Record<string, unknown>)[field]
-                        const bv = (b as unknown as Record<string, unknown>)[field]
-                        if (av === bv) return 0
-                        if (av === null || av === undefined) return 1
-                        if (bv === null || bv === undefined) return -1
-                        if (isPrioritySort) return (priorityRank(av) - priorityRank(bv)) * dir
-                        if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir
-                        return (
-                            String(av as string | number | boolean).localeCompare(
-                                String(bv as string | number | boolean)
-                            ) * dir
-                        )
-                    })
-                }
-            }
-            // 5. 分页
             const page = Math.max(1, Number(query.page) || 1)
             const limit = Math.max(1, Number(query.limit) || 20)
-            const total = result.length
-            const maxPage = Math.max(1, Math.ceil(total / limit))
-            const paged = result.slice((page - 1) * limit, page * limit)
-            return [{ taskEntities: paged, pagination: { total, page, limit, maxPage } }, null]
+            const sort = parseTaskSort(query.sort)
+            // 未知 / 实体 getter 排序字段 ⇒ 回退旧整实体路径（语义不变）
+            if (
+                sort &&
+                !RECORD_SORT_FIELDS.has(sort.field) &&
+                !CONTENT_SORT_FIELDS.has(sort.field)
+            ) {
+                return [{ ...(await this.listByEntities(query, page, limit)) }, null]
+            }
+            const route = this.candidateQuery(query)
+            const hasContentWork =
+                query.name !== undefined ||
+                query.description !== undefined ||
+                (sort !== null && CONTENT_SORT_FIELDS.has(sort.field))
+            const offset = (page - 1) * limit
+            // 残差谓词（无单字段索引可用）⇒ 索引只能给「同站候选」，无窗口跳过收益
+            const hasResidual =
+                Boolean(query.state || query.priority || query.projectId) ||
+                query.tagId !== undefined ||
+                query.relativeDate !== undefined ||
+                query.isStarMarked !== undefined
+
+            // 分页游标快路径：只有「默认组合索引 + 无残差谓词 + 无排序 + 窗口不大 + 页内偏移不大」时
+            // 才真正省得下读行数（见 `PAGED_WINDOW_MAX` / `PAGED_OFFSET_MAX`）；total 仍为
+            // 排序后切片前总数（`count()`）。
+            if (
+                !hasContentWork &&
+                sort === null &&
+                route.usesDefaultIndex &&
+                !hasResidual &&
+                offset + limit <= PAGED_WINDOW_MAX &&
+                offset <= PAGED_OFFSET_MAX
+            ) {
+                const total = await route.collection.count()
+                const records = await route.collection.offset(offset).limit(limit).toArray()
+                const taskEntities: TaskEntity[] = []
+                for (const record of records) taskEntities.push(await taskRecordToEntity(record))
+                return [{ taskEntities, pagination: buildPagination(total, page, limit) }, null]
+            }
+
+            // 整候选路径：必须读满候选时复合索引无收益（逐行 ~43% 更贵）⇒ 回落 `userId`
+            // （ids 序列不变；total 用长度，省掉一次多余 `count()`）。
+            const source = route.usesDefaultIndex
+                ? this.db.tasks.where('userId').equals(this.currentUserId)
+                : route.collection
+            const readsIdOrdered = route.idOrdered || route.usesDefaultIndex
+            const candidates = this.applyTaskFilters(await source.toArray(), query)
+
+            if (!hasContentWork) {
+                const ordered = readsIdOrdered ? candidates : [...candidates].sort(compareByTaskId)
+                const sorted = sort ? [...ordered].sort(compareTaskRecords(sort)) : ordered
+                const total = sorted.length
+                const paged = sorted.slice(offset, offset + limit)
+                const taskEntities: TaskEntity[] = []
+                for (const record of paged) taskEntities.push(await taskRecordToEntity(record))
+                return [{ taskEntities, pagination: buildPagination(total, page, limit) }, null]
+            }
+
+            const rows = await this.decryptContentRows(candidates, query, sort)
+            const orderedRows = readsIdOrdered
+                ? rows
+                : [...rows].sort((a, b) => compareByTaskId(a.record, b.record))
+            const sorted = sort ? [...orderedRows].sort(compareContentRows(sort)) : orderedRows
+            const total = sorted.length
+            const paged = sorted.slice(offset, offset + limit)
+            const taskEntities: TaskEntity[] = []
+            for (const row of paged) taskEntities.push(await taskRecordToEntity(row.record))
+            return [{ taskEntities, pagination: buildPagination(total, page, limit) }, null]
         } catch (err) {
             return [null, String(err)]
         }

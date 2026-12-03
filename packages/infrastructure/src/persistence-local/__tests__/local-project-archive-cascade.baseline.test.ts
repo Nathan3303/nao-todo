@@ -89,9 +89,9 @@ describe('T178 · 面2 客户端级联（archiveByProjectId / unarchiveByProject
         expect(rawT2!.archivedAt).toBeTruthy()
         expect(rawT3!.archivedAt).toBe('2026-09-01T00:00:00.000Z') // PA-6：不重写已归档行
         expect(rawOther!.archivedAt ?? '').toBe('') // 不越界改他清单
-        // PA-4：归档路径不写删除位
-        expect(rawT1!.deletedAt).toBeNull()
-        expect(rawT2!.deletedAt).toBeNull()
+        // PA-4：归档路径不写删除位（记录层归一：空戳 = ''）
+        expect(rawT1!.deletedAt).toBe('')
+        expect(rawT2!.deletedAt).toBe('')
     })
 
     it('恢复清单 ⇒ 只恢复「仍归档」的任务（已单任务脱归档的不复活）', async () => {
@@ -114,7 +114,8 @@ describe('T178 · 面2 客户端级联（archiveByProjectId / unarchiveByProject
         const err = await repo.unarchiveByProjectId(project.id)
         expect(err).toBeNull()
 
-        expect((await localDatabase.tasks.get(t1!.id))!.archivedAt).toBeNull()
+        expect((await localDatabase.tasks.get(t1!.id))!.archivedAt).toBe('')
+        // t2 是由旧形状（null）直接播种的行，本就不参与恢复 ⇒ 不被改写、保持 null
         expect((await localDatabase.tasks.get(t2!.id))!.archivedAt).toBeNull()
     })
 

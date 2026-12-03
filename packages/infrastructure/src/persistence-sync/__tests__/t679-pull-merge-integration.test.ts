@@ -75,8 +75,8 @@ describe('T679 / M3 落库守卫：部分行覆盖 + base 单独推进 + 墓碑�
         // ② 部分行：身份与同步元数据不得丢（⛔ 整行 replace 会丢 userId / base）
         expect(raw?.userId).toBe(USER_ID)
         expect(raw?.syncedServerUpdatedAt).toBe(remoteAt)
-        // ② `deletedAt` 从本地行保留（R-4：墓碑不进合并域）
-        expect(raw?.deletedAt).toBeNull()
+        // ② `deletedAt` 从本地行保留（R-4：墓碑不进合并域；记录层归一空戳 = ''）
+        expect(raw?.deletedAt).toBe('')
         // 队列保留（我的字段仍需推送）
         expect(await countQueue()).toBe(1)
         // 基准只前进：退役为远端当前域值（`description` 我未改也会进基准 ⇒ 下一轮判据稳定）
