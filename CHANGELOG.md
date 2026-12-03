@@ -2,6 +2,15 @@
 
 本仓库为私有 monorepo（root `private: true`，内部依赖 `workspace:*`）。版本策略：功能批次 → minor（root 协同版本 + 实际变更包各自语义化 bump）；发布以注解 tag 记录。历史 PRD 明细见 [docs/prds/](docs/prds/)。
 
+## [v1.22.4] - 2026-12-03
+
+性能批：任务列表按需读取（发版说明 `docs/releases/v1.22.4.md` · Issue #376 · PR #418）：
+
+- **列表只读当前页（#376）**：`LocalTaskRepoImpl.list()` 由「整表读取 → 全量解密 → 内存筛选 → 切片」改为「按驱动索引取候选 → 记录层明文过滤 → 计数 → 排序 → 只对页内行解密构造实体」；5 万条实测首屏 `limit=100` 988→**333ms**（读 100 行 / 解 200 次密）、项目视图读 **10200** 行 @134ms、`state=todo` @232ms；显式全量与内容搜索不回归（0.90 / 0.95），返回内容与 total 逐项相等（28 查询形态比对）。
+- **Dexie v6 迁移**：`tasks` 增复合索引 `[userId+parentTaskId+deletedAt+archivedAt+givenUpAt]`，同一 `versionchange` 事务内把空时间戳归一为 `''`（`givenUpAt` 另按 `isGivenUpBy` 排除非法日期）；写归一唯一落点 `taskEntityToRecord`，读边界 `'' → null`；回滚期旧代码可读。
+- **深页与守卫**：`offset > 100` 统一整读回落（`page=20` 约 20.8s → **0.81s**，规避逐条跳页的近二次开销）；AC8 源级守卫升级为「值表达式」判据（三元 / 变量中转 / 目标字段赋值）+ 唯一写入落点无条件扫描 + 定位器自检。
+- **门禁**：全仓 `vp test --run` 501 文件 / 4055 例 / 4049 通过 / 6 跳过 / 0 红 · `vp check` 0 error / 1660 文件（64 warning 为 `DEF-167` 既有挂账）· 六守卫 rc=0 · `webapp build` / `desktop:build` rc=0 · 移动端红线 0 行。
+
 ## [v1.22.3] - 2026-12-02
 
 保养批：依赖安全清零 + 构建工具链升级（发版说明 `docs/releases/v1.22.3.md` · Issue #411 · PR #412）：
