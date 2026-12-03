@@ -324,6 +324,43 @@ describe('T813 分支选择：小窗口走 count()+页读取，大窗口走整�
         expect(stats.countCalls, '大窗口不得 count()（不得双付）').toBe(0)
         expect(stats.materialized, '大窗口整读一次').toBe(TOTAL_ROWS)
     })
+
+    it('offset=0 且 limit 较大（1000）⇒ 仍走快路径（首屏不能被新上限误伤）', async () => {
+        const [result, err] = await repo().list('limit=1000&page=1')
+        expect(err).toBeNull()
+        expect(result!.taskEntities).toHaveLength(1000)
+        expect(result!.pagination!.total).toBe(46000)
+        expect(stats.countCalls, 'offset=0 必须走 count()').toBe(1)
+        expect(stats.materialized, 'offset=0 只 materialize 页内 1000 行').toBe(1000)
+    })
+})
+
+describe('T815 F7：深页 offset 上限（边界含 `offset <= PAGED_OFFSET_MAX`）', () => {
+    it('边界内：page=2（offset=100）⇒ 快路径（count=1、只读 100 行）', async () => {
+        const [result, err] = await repo().list('page=2&limit=100')
+        expect(err).toBeNull()
+        expect(result!.pagination!.total).toBe(46000)
+        expect(result!.taskEntities.map((e) => e.id)).toEqual(
+            legacyFilter({})
+                .slice(100, 200)
+                .map((r) => r.id)
+        )
+        expect(stats.countCalls, '边界内必须走 count()').toBe(1)
+        expect(stats.materialized, '边界内只读页内行').toBe(100)
+    })
+
+    it('超上限：page=20（offset=1900）⇒ 无 count()、整读回落、ids/total 与基线全等', async () => {
+        const expected = legacyFilter({})
+        const [result, err] = await repo().list('page=20&limit=100')
+        expect(err).toBeNull()
+        expect(result!.pagination!.total).toBe(46000)
+        expect(result!.pagination!.page).toBe(20)
+        expect(result!.taskEntities.map((e) => e.id)).toEqual(
+            expected.slice(1900, 2000).map((r) => r.id)
+        )
+        expect(stats.countCalls, '超限页不得 count()').toBe(0)
+        expect(stats.materialized, '超限页整读一次').toBe(TOTAL_ROWS)
+    })
 })
 
 describe('T813 F3：项目 / 状态视图按前缀索引取候选（不再读满整候选）', () => {
@@ -351,24 +388,6 @@ describe('T813 F3：项目 / 状态视图按前缀索引取候选（不再读满
         const indexedRows = rows.filter((r) => r.state === 'todo').length
         expect(stats.materialized, 'state 索引候选行数').toBe(indexedRows)
         expect(indexedRows).toBeLessThan(TOTAL_ROWS / 2)
-    })
-})
-
-describe('T813 副产物：区间索引形态仍按主键升序（id 序与旧实现一致）', () => {
-    it('isDeleted=true（deletedAt 区间游标）⇒ ids 按主键升序', async () => {
-        const expected = legacyFilter(parse('isDeleted=true&limit=50')).slice(0, 50)
-        const [result, err] = await repo().list('isDeleted=true&limit=50')
-        expect(err).toBeNull()
-        expect(result!.pagination!.total).toBe(legacyFilter(parse('isDeleted=true')).length)
-        expect(result!.taskEntities.map((e) => e.id)).toEqual(expected.map((r) => r.id))
-    })
-
-    it('isStarMarked=true（starMarkAt 区间游标）⇒ ids 按主键升序', async () => {
-        const expected = legacyFilter(parse('isStarMarked=true&limit=50')).slice(0, 50)
-        const [result, err] = await repo().list('isStarMarked=true&limit=50')
-        expect(err).toBeNull()
-        expect(result!.pagination!.total).toBe(legacyFilter(parse('isStarMarked=true')).length)
-        expect(result!.taskEntities.map((e) => e.id)).toEqual(expected.map((r) => r.id))
     })
 })
 

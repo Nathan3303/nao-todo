@@ -91,6 +91,19 @@ const TASK_DEFAULT_INDEX = '[userId+parentTaskId+deletedAt+archivedAt+givenUpAt]
  */
 const PAGED_WINDOW_MAX = 20_000
 
+/**
+ * 分页游标快路径的 offset 上限（行；边界含）
+ * @description 复合索引 `offset(n)` 的 `cursor.advance` 在 CI 口径（fake-indexeddb）下随 n 近二次增长：
+ *              5 万行夹具实测（ms）0→3 · 100→224 · 200→492 · 500→1866 · 1000→6307 · 1900→20440；
+ *              而 `count()`≈308ms、整读 `where('userId')` 全候选≈680ms ⇒ 快路径总成本 ≈ 308 + cost(n)。
+ *              交叉点 = cost(n) 与整读相当 ⇒ n ≈ **100**（n=100 总 543ms < 整读 ≈700ms；n=200 总 815ms >
+ *              700ms；未加本上限时 `page=20` 实测 20845ms）。故 `offset <= 100` 走快路径，更深页整读。
+ *              `offset = 0` 恒满足 ⇒ 首屏（本次收益主体）不受影响（与 `limit` 无关，仅受
+ *              `PAGED_WINDOW_MAX` 约束）。⚠️ 数字取自 fake-indexeddb；浏览器原生 `advance` 可能更便宜
+ *              ⇒ 本上限**偏保守**，浏览器实测后可上调（只调常量，不动语义）。
+ */
+const PAGED_OFFSET_MAX = 100
+
 /** 主键升序（= 历史 `where('userId')` 整表扫描序；索引区间游标按索引键序 ⇒ 须显式复原） */
 const compareByTaskId = (a: TaskRecord, b: TaskRecord): number =>
     a.id < b.id ? -1 : a.id > b.id ? 1 : 0
@@ -889,14 +902,16 @@ export class LocalTaskRepoImpl implements TaskRepository {
                 query.relativeDate !== undefined ||
                 query.isStarMarked !== undefined
 
-            // 分页游标快路径：只有「默认组合索引 + 无残差谓词 + 无排序 + 窗口不大」时才真正
-            // 省得下读行数（见 `PAGED_WINDOW_MAX`）；total 仍为排序后切片前总数（`count()`）。
+            // 分页游标快路径：只有「默认组合索引 + 无残差谓词 + 无排序 + 窗口不大 + 页内偏移不大」时
+            // 才真正省得下读行数（见 `PAGED_WINDOW_MAX` / `PAGED_OFFSET_MAX`）；total 仍为
+            // 排序后切片前总数（`count()`）。
             if (
                 !hasContentWork &&
                 sort === null &&
                 route.usesDefaultIndex &&
                 !hasResidual &&
-                offset + limit <= PAGED_WINDOW_MAX
+                offset + limit <= PAGED_WINDOW_MAX &&
+                offset <= PAGED_OFFSET_MAX
             ) {
                 const total = await route.collection.count()
                 const records = await route.collection.offset(offset).limit(limit).toArray()

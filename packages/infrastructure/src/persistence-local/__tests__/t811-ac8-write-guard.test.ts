@@ -13,7 +13,10 @@ import { describe, expect, it } from 'vite-plus/test'
  *  ③ 传入**手写整行对象字面量**（`{` 且无 `...` 展开、无 `taskEntityToRecord(`）视为绕过；
  *  ④ 空值判据看**值表达式**而非字面量：三元分支（`cond ? now : null`）、变量中转
  *     （`const v = null` ⇒ `{ ...record, archivedAt: v }`）、赋值式（`obj.archivedAt = null`）
- *     均必红。唯一豁免 = `*Entity` 变量上的赋值（实体层 `null` 合法，落库前由 converter 归一）。
+ *     均必红。唯一豁免 = `*Entity` 变量上的赋值（实体层 `null` 合法，落库前由 converter 归一）；
+ *     作用域 = 进入 `tasks` 写入的表达式（同文件其他表的同名字段允许 `null`）。
+ *  ⑤ 唯一写入落点 `taskEntityToRecord` 的函数体**无条件**扫描（不依赖本文件是否调
+ *     `putWithSyncBase`，且零豁免）——否则 converter 自己的回退改动能从门控里逃逸。
  *
  * 「合规写法必绿 / 绕过写法必红」由同一 `scanSources` 的合成夹具自证（变异映射见交付回执）。
  */
@@ -194,12 +197,15 @@ const collectTaskWriteScopes = (source: string): string[] => {
     return scopes
 }
 
+/** 唯一写入落点：`taskEntityToRecord`（本地写 + pull 共用） */
+const CONVERTER_NAME = 'taskEntityToRecord'
+
 /**
- * 取 `taskEntityToRecord` 函数体文本（花括号配对；体内无含花括号的字符串字面量）
- * @description 二次扫描用：唯一写入落点内**零豁免**。
+ * 取 `taskEntityToRecord` 函数体（对象字面量 / 块体均适用）文本
+ * @description 花括号配对；体内无含花括号的字符串字面量。
  */
 const extractConverterBody = (source: string): string | null => {
-    const decl = /\bconst\s+taskEntityToRecord\b[^{]*\{/.exec(source)
+    const decl = new RegExp(`\\bconst\\s+${CONVERTER_NAME}\\b[^{]*\\{`).exec(source)
     if (!decl) return null
     const start = decl.index + decl[0].length - 1
     let depth = 0
@@ -213,18 +219,23 @@ const extractConverterBody = (source: string): string | null => {
     return source.slice(start)
 }
 
+/**
+ * 唯一写入落点扫描（**无条件**，⛔ 不依赖本文件是否调 `putWithSyncBase`、不做实体豁免）
+ * @description 按函数名定位 `taskEntityToRecord`（单一定义点 = `converters/task.ts`），
+ *              体内任何索引戳字段的空值写法（属性式 / 赋值式）都必须红。
+ */
+const scanConverterBody = (file: string, source: string): Violation[] => {
+    const body = extractConverterBody(source)
+    if (!body) return []
+    return scanStampFieldsInText(file, body, collectNullAliases(body), new Set())
+}
+
 const scanStampWrites = (file: string, source: string): Violation[] => {
     const aliases = collectNullAliases(source)
     const entityVars = collectEntityVars(source)
-    const violations = collectTaskWriteScopes(source).flatMap((scope) =>
+    return collectTaskWriteScopes(source).flatMap((scope) =>
         scanStampFieldsInText(file, scope, aliases, entityVars)
     )
-    // 唯一写入落点体内零豁免（若豁免漏进 `taskEntityToRecord`，守卫就成自证循环）
-    const converterBody = extractConverterBody(source)
-    if (converterBody) {
-        violations.push(...scanStampFieldsInText(file, converterBody, aliases, new Set()))
-    }
-    return violations
 }
 
 const scanSources = (sources: Record<string, string>): Violation[] => {
@@ -264,6 +275,8 @@ const scanSources = (sources: Record<string, string>): Violation[] => {
         }
         // ④ 任务写入表达式的索引戳字段值表达式含空值（含三元 / 变量中转 / 目标属性赋值）
         if (writesTasks) violations.push(...scanStampWrites(file, source))
+        // ⑤ 唯一写入落点：`taskEntityToRecord` 体**无条件**扫描（不依赖本文件是否直接写 tasks，零豁免）
+        violations.push(...scanConverterBody(file, source))
     }
     return violations
 }
@@ -408,5 +421,17 @@ describe('T811 AC8：tasks 写入归一源级守卫', () => {
             `
         }
         expect(scanSources(compliantConverterBody)).toEqual([])
+
+        // ⑤ 门控回归：文件**不**写 tasks（如 `converters/task.ts`）时 converter 体仍必须被扫
+        const converterOnlyNoWrite = {
+            '/fake/converters/task.ts': `
+                export const taskEntityToRecord = async (entity: TaskEntity) => ({
+                    parentTaskId: entity.parentTaskId ?? '',
+                    deletedAt: null
+                })
+            `
+        }
+        const bodyOnlyReasons = scanSources(converterOnlyNoWrite).map((item) => item.reason)
+        expect(bodyOnlyReasons).toContain('任务写入携带裸 null/undefined 索引字段（非法 IDB 键）')
     })
 })

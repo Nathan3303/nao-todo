@@ -50,7 +50,14 @@
 
 5. **分页游标快路径的窗口上限 `PAGED_WINDOW_MAX = 20_000`（行）** —— 复合索引 `count()` + `offset/limit` 只在窗口（`offset + limit`）不超过 2 万行时使用；超过则「整候选一次读（`where('userId')`）+ 长度算 total」，避免「先 `count()` 再全读」双付。数字来源 = CI 口径（fake-indexeddb 6.2.5）实测：`count()` 遍历 4.6 万复合索引键 ≈259ms（5.6µs/键）、复合索引 `.toArray()` ≈16.5µs/行、`userId` 索引 ≈11.5µs/行 ⇒ 交叉点 ≈ (576−259)/16.5µs ≈ 1.9 万行。⚠️ 真实浏览器的 `count()` 是原生实现（远低于此），阈值**偏保守**（只会在更大窗口走整读，不影响正确性 / id 序 / total 口径）；浏览器侧若实测到反例，只调该常量。分支选择由用例锁定（小窗口须 `count()=1` 且 materialize = 页大小；大窗口须 `count()=0` 且整读一次）。
 6. **区间索引形态的主键序复原** —— `deletedAt` / `starMarkAt` / `givenUpAt` 走 `above('')` 时按**索引键序**迭代，与历史 `where('userId')` 整表扫描的**主键升序**不一致；`sort` 为空时显式按主键升序复原（垃圾桶 / 星标形态各有顺序断言用例）。
-7. **AC8 源级守卫的作用域与唯一豁免** —— 判据从「字面量」改为「**值表达式**」（三元分支 / 变量中转 / `目标.field = ...` 赋值），但作用域限定为「**进入 `tasks` 写入的表达式**」（tasks 写入调用的实参 + 被传入变量的声明值 + 该变量的字段赋值）：同文件另有 `projects` 等表的写入，字段名相同且 `null` 在那些表合法，整文件扫描会误报。唯一豁免 = **领域实体变量**（按 `*Entity` 类型注解 / 初值来自 `*RecordToEntity(...)`、`new *Entity(...)` / `*Entity` 命名约定判定），因为实体层 `null` 合法、落库前由 `taskEntityToRecord` 归一；`taskEntityToRecord` **函数体内零豁免**（否则守卫自证循环）。
+7. **AC8 源级守卫的作用域与已知逃逸面** ——
+    - 判据 = **值表达式**（三元分支 / 变量中转 / `目标.field = ...` 赋值），而不是裸字面量。
+    - 作用域 =「进入 `tasks` 写入的表达式」：`putWithSyncBase*` 中目标为 `tasks` 的实参文本 + 其中**裸标识符实参**的声明值 + 该标识符在文件内的字段赋值。理由：同文件另有 `projects` 等表的写入，字段同名且 `null` 在那些表合法（整文件扫描实测误报 `project-archive-cascade` 的清单行）。
+    - 唯一豁免 = **领域实体变量**（`*Entity` 类型注解 / 初值来自 `*RecordToEntity(...)`、`new *Entity(...)` / `*Entity` 命名约定）：实体层 `null` 合法，落库前由 `taskEntityToRecord` 归一。
+    - 唯一写入落点 `taskEntityToRecord` 的函数体**无条件扫描**（按函数名定位，不依赖本文件是否调 `putWithSyncBase`）且**零豁免**。修正记录：T813 曾把该扫描放在「本文件写 tasks」门控内 ⇒ `converters/task.ts` 从不被扫（`deletedAt: null` 变异 4/4 绿，T814 实测）；T815 已去掉门控，同一变异必红。
+    - **仍存在的逃逸面（如实登记，本批不修）**：① 实体豁免面本身（把记录变量命名/标注成 `*Entity` 即可绕过）；② 计算属性赋值 `record['deletedAt'] = null`（守卫只认 `.field =`）；③ `Object.assign(target, { deletedAt: null })` 等间接写入；④ 同文件 helper 构造记录后再写入（`putWithSyncBase(db.tasks, buildNext(record))`：值由函数返回，静态不可见）；⑤ 跨文件 helper 内的赋值。
+    - 运行期兜底（`putWithSyncBase` 落库前形状断言）**不在本批范围**，已开 **Issue #419**（跨表共用入口另批评估）。行为面仍有兜底：记录层 `archivedAt = null` ⇒ 该行不进复合索引 ⇒ 从默认列表消失（`total=0 / ids=[]`）会被行为用例抓到。
+8. **分页游标快路径的 offset 上限 `PAGED_OFFSET_MAX = 100`（行，边界含）** —— CI 口径（fake-indexeddb 6.2.5）5 万行夹具实测 `offset(n).limit(100)`（ms）：n=0→3 · 100→224 · 200→492 · 500→1866 · 1000→6307 · 1900→20440（未加本上限时 `page=20` 端到端 20845ms）；而 `count()`≈308ms、整读 `where('userId')`≈680ms ⇒ 快路径总成本 ≈ 308 + cost(n)。**拟合法**：由上述五点按 `cost(n)` 拟合（近二次，逐点 k = 0.0224 / 0.0123 / 0.0075 / 0.0063 / 0.0057 ms/行²，随 n 递减 ⇒ 不拟合直线而按点取保守解），交叉点 = `cost(n)` 与整读相当 ⇒ **n≈100**（n=100：308+224+页开销 ≈ 543ms < 整读 ≈700ms；n=200：815ms > 700ms）。语义：`offset <= 100` 走快路径（含边界，`page=2` 实测 565ms），更深页整读回落（`page=3 / page=20` 实测 708 / 712–750ms，与改动前整读同口径，不算回归）。`offset = 0` 恒满足上限 ⇒ 首屏（收益主体）不受影响（与 `limit` 无关，仅受 `PAGED_WINDOW_MAX` 约束）。⚠️ 数字取自 fake-indexeddb；浏览器原生 `cursor.advance` 可能更便宜 ⇒ 本上限**偏保守**（浏览器实测后可上调，只调常量）；反向不成立：不得据此断言浏览器同样超线性。
 
 ## 限制与已知边界
 
