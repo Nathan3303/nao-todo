@@ -100,12 +100,73 @@ export const CONFIG_PATH = 'scripts/layer-boundaries.json'
  * @param {string} src
  * @returns {string}
  */
+/** 允许 `/` 进入**正则字面量**态的前一「有效 token」（QA 启发式；⛔ 不含 `)` `]` 与标识符 ⇒ 除法不误判） */
+const REGEX_PREFIX_TOKENS = new Set([
+    '=',
+    '(',
+    ',',
+    ':',
+    '!',
+    '&',
+    '|',
+    '?',
+    '{',
+    '}',
+    ';',
+    '[',
+    '>',
+    'return',
+    'typeof',
+    'case',
+    'yield',
+    'else',
+    'do'
+])
+
+/**
+ * 尝试从 `start`（`/` 的位置）读取一个正则字面量
+ * @description 按转义 `\` 与字符类 `[...]` 跳过；遇到换行即判「不是正则」（fail-safe，避免吞掉大段代码）。
+ * @returns {number} 收尾 `/`（含 flags）之后的下标；读不出 ⇒ -1
+ */
+const readRegexLiteral = (src, start) => {
+    let i = start + 1
+    let inClass = false
+    while (i < src.length) {
+        const ch = src[i]
+        if (ch === '\\') {
+            i += 2
+            continue
+        }
+        if (ch === '\n') return -1
+        if (ch === '[') {
+            inClass = true
+            i += 1
+            continue
+        }
+        if (ch === ']') {
+            inClass = false
+            i += 1
+            continue
+        }
+        if (ch === '/' && !inClass) {
+            let j = i + 1
+            while (j < src.length && /[a-z]/i.test(src[j])) j += 1
+            return j
+        }
+        i += 1
+    }
+    return -1
+}
+
 export const stripComments = (src) => {
     let out = ''
     let i = 0
     const n = src.length
+    /** 上一个有效 token（标识符 / 数字 / 字符串 / 正则 / 标点）；注释不改变它 */
+    let prevToken = ''
     while (i < n) {
         const c = src[i]
+        // 字符串 / 模板字面量：原样保留（内部 `/*` 不当注释）
         if (c === '"' || c === "'" || c === '`') {
             const quote = c
             out += c
@@ -123,6 +184,42 @@ export const stripComments = (src) => {
                 }
                 i += 1
             }
+            prevToken = 'str'
+            continue
+        }
+        // 标识符 / 关键字（`return` / `typeof` / `case` 会进 previous-token）
+        if (/[A-Za-z_$]/.test(c)) {
+            let j = i + 1
+            while (j < n && /[\w$]/.test(src[j])) j += 1
+            const word = src.slice(i, j)
+            out += word
+            prevToken = word
+            i = j
+            continue
+        }
+        // 数字
+        if (/[0-9]/.test(c)) {
+            let j = i + 1
+            while (j < n && /[\w.]/.test(src[j])) j += 1
+            out += src.slice(i, j)
+            prevToken = 'num'
+            i = j
+            continue
+        }
+        // `/`：正则字面量 / 除号 / 注释 三义消歧
+        if (c === '/' && REGEX_PREFIX_TOKENS.has(prevToken)) {
+            const regexEnd = readRegexLiteral(src, i)
+            if (regexEnd > 0) {
+                // 正则字面量整体保留（其内部 `/*`、`*/` 均不当注释）
+                out += src.slice(i, regexEnd)
+                i = regexEnd
+                prevToken = 'regex'
+                continue
+            }
+            // 读不出收尾 ⇒ 按普通字符处理（不进入注释态，避免吞掉后续代码）
+            out += c
+            prevToken = '/'
+            i += 1
             continue
         }
         if (c === '/' && src[i + 1] === '/') {
@@ -136,9 +233,9 @@ export const stripComments = (src) => {
         if (c === '/' && src[i + 1] === '*') {
             const end = src.indexOf('*/', i + 2)
             if (end === -1) {
-                // F2：找不到配对的 `*/`（典型：正则字面量 `/[/*]/` 被误判成注释开头）⇒
-                // ⛔ 不当注释：原样保留该字符，后续真实 import 不会被吞（否则越界可恒绿）
+                // 兜底：找不到配对的 `*/` ⇒ 不当注释、原样保留（否则后续真实 import 会被吞）
                 out += c
+                prevToken = '/'
                 i += 1
                 continue
             }
@@ -148,6 +245,7 @@ export const stripComments = (src) => {
             continue
         }
         out += c
+        if (!/\s/.test(c)) prevToken = c
         i += 1
     }
     return out

@@ -1,10 +1,12 @@
 /// <reference types="node" />
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import {
     collectModuleUsages,
+    readBaseBaseline,
     runLayerBoundaries,
     stripComments
 } from '../../../scripts/guard-layer-boundaries.mjs'
@@ -239,6 +241,195 @@ describe('F2：注释剥离不得被正则/字符串骗过（掩码 + 未闭合�
         const usages = collectModuleUsages(stripComments(source))
         expect(usages).toHaveLength(1)
         expect(usages[0]?.line).toBe(6)
+    })
+})
+
+describe('F2 同族（T833）：正则字面量识别（三段式构造 / 除法 / 含 */ 的正则）', () => {
+    const INFRA =
+        "import { syncService } from '@nao-todo/infrastructure/src/persistence-sync/sync-service'"
+
+    it('① 三段式：正则含 `/*` + 中间真实越界 + 后面真注释提供 `*/` ⇒ 必红', () => {
+        const source = [
+            'const cutPattern = /[/*]/',
+            INFRA,
+            '/* 末尾说明注释（提供配对的 */',
+            'export const hit = cutPattern',
+            ''
+        ].join('\n')
+        // 剥注释后越界仍在（正则内的 `/*` 不再开启注释态）
+        expect(
+            collectModuleUsages(stripComments(source)).map((usage) => usage.specifier)
+        ).toContain('@nao-todo/infrastructure/src/persistence-sync/sync-service')
+
+        const root = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, 'apps/web/src/three-part.ts': source }
+        })
+        const result = run(root)
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('新增越界：apps/web/src/three-part.ts')
+    })
+
+    it('①b 箭头函数返回正则（`=> /[/*]/`）+ 中间越界 + 尾部注释 ⇒ 必红（arch 实测形态）', () => {
+        const source = [
+            'const ok = (s: string) => /[/*]/.test(s)',
+            "import('@nao-todo/infrastructure/src/persistence-sync/sync-service')",
+            '/* 尾部注释提供闭合 */',
+            'export const hit = ok',
+            ''
+        ].join('\n')
+        expect(
+            collectModuleUsages(stripComments(source)).map((usage) => usage.specifier)
+        ).toContain('@nao-todo/infrastructure/src/persistence-sync/sync-service')
+
+        const root = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, 'apps/web/src/arrow-regex.ts': source }
+        })
+        const result = run(root)
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('新增越界：apps/web/src/arrow-regex.ts')
+    })
+
+    it('①c `=> /\\/*/`（无字符类，单靠 `>` 前导）⇒ 越界仍被抓（钉死 `>` 白名单）', () => {
+        const source = [
+            'const ok = (s: string) => /\\/*/.test(s)',
+            "import('@nao-todo/infrastructure/src/persistence-sync/sync-service')",
+            '/* 尾部注释提供闭合 */',
+            ''
+        ].join('\n')
+        expect(
+            collectModuleUsages(stripComments(source)).map((usage) => usage.specifier)
+        ).toContain('@nao-todo/infrastructure/src/persistence-sync/sync-service')
+    })
+
+    it('② 除法 `a / b` 不得误进正则态 ⇒ 正常判定（该红照红）', () => {
+        const source = ['const x = a / b', INFRA, 'export const y = x', ''].join('\n')
+        expect(
+            collectModuleUsages(stripComments(source)).map((usage) => usage.specifier)
+        ).toContain('@nao-todo/infrastructure/src/persistence-sync/sync-service')
+
+        const root = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, 'apps/web/src/division.ts': source }
+        })
+        const result = run(root)
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('新增越界：apps/web/src/division.ts')
+    })
+
+    it('②b 除法后的块注释仍被掩码（不把注释内容当代码）', () => {
+        const source = [
+            'const x = a / b',
+            '/* 注释里的 @nao-todo/infrastructure/x 不算 */',
+            'export const y = x',
+            ''
+        ].join('\n')
+        expect(
+            collectModuleUsages(stripComments(source)).filter((usage) =>
+                usage.specifier.startsWith('@nao-todo/infrastructure')
+            )
+        ).toEqual([])
+    })
+
+    it('③ 正则自身含 `*/`（`/[/*][*/]/`）⇒ 越界照红', () => {
+        const source = ['const re = /[/*][*/]/', INFRA, ''].join('\n')
+        expect(
+            collectModuleUsages(stripComments(source)).map((usage) => usage.specifier)
+        ).toContain('@nao-todo/infrastructure/src/persistence-sync/sync-service')
+        const root = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, 'apps/web/src/regex-star.ts': source }
+        })
+        expect(run(root).ok).toBe(false)
+    })
+
+    it('④ 正则后接真块注释 + 中间无越界 ⇒ 绿（不误报）', () => {
+        const source = [
+            'const re = /[/*]/',
+            '/* 说明注释 */',
+            'export const ok = re.test("x")',
+            ''
+        ].join('\n')
+        expect(
+            collectModuleUsages(stripComments(source)).filter((usage) =>
+                usage.specifier.startsWith('@nao-todo/infrastructure')
+            )
+        ).toEqual([])
+        const root = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, 'apps/web/src/regex-comment.ts': source }
+        })
+        expect(run(root).violations).toEqual([])
+    })
+
+    it('⑥ 合法注释引用（use-task-history 形态）仍绿', () => {
+        const source = [
+            '// 见 @nao-todo/infrastructure/src/persistence-local/session/local-session 说明',
+            'export const ok = 1',
+            ''
+        ].join('\n')
+        expect(
+            collectModuleUsages(stripComments(source)).filter((usage) =>
+                usage.specifier.startsWith('@nao-todo/infrastructure')
+            )
+        ).toEqual([])
+    })
+})
+
+describe('readBaseBaseline 四态（F3 顺带：reader 自身必须有夹具）', () => {
+    /** 造一个有 git 历史的临时仓 */
+    const makeGitRoot = (files: Record<string, string>) => {
+        const root = mkdtempSync(join(tmpdir(), 'lb-git-'))
+        tempDirs.push(root)
+        const git = (args: string[]) =>
+            execFileSync('git', args, {
+                cwd: root,
+                encoding: 'utf8',
+                stdio: ['ignore', 'pipe', 'pipe']
+            })
+        git(['init', '-q'])
+        git(['-c', 'user.email=t@t', '-c', 'user.name=t', 'config', 'user.email', 't@t'])
+        git(['config', 'user.name', 't'])
+        for (const [rel, content] of Object.entries(files)) {
+            const abs = join(root, rel)
+            mkdirSync(dirname(abs), { recursive: true })
+            writeFileSync(abs, content)
+        }
+        git(['add', '-A'])
+        git(['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '-m', 'fixture'])
+        return root
+    }
+
+    it('ok：base 上能读到合法基线', () => {
+        const root = makeGitRoot({ 'scripts/layer-boundaries.json': JSON.stringify(BASE_CONFIG) })
+        const result = readBaseBaseline(root, 'scripts/layer-boundaries.json', 'HEAD')
+        expect(result.status).toBe('ok')
+        if (result.status !== 'ok') throw new Error('期望 ok')
+        expect(result.config?.legacy?.entries).toHaveLength(1)
+    })
+
+    it('missing-file：base 有提交但无该路径', () => {
+        const root = makeGitRoot({ 'README.md': '# fixture\n' })
+        const result = readBaseBaseline(root, 'scripts/layer-boundaries.json', 'HEAD')
+        expect(result.status).toBe('missing-file')
+    })
+
+    it('unresolved：ref 本身取不到（push 强推全 0 / 缺 fetch）', () => {
+        const root = makeGitRoot({ 'README.md': '# fixture\n' })
+        const zero = '0000000000000000000000000000000000000000'
+        expect(readBaseBaseline(root, 'scripts/layer-boundaries.json', zero).status).toBe(
+            'unresolved'
+        )
+        expect(readBaseBaseline(root, 'scripts/layer-boundaries.json', 'HEAD~9').status).toBe(
+            'unresolved'
+        )
+    })
+
+    it('invalid：base 有该文件但 JSON 损坏（不得降级为 missing-file）', () => {
+        const root = makeGitRoot({ 'scripts/layer-boundaries.json': '{"legacy": {broken' })
+        const result = readBaseBaseline(root, 'scripts/layer-boundaries.json', 'HEAD')
+        expect(result.status).toBe('invalid')
     })
 })
 
