@@ -180,6 +180,68 @@ describe('M4：行号不因剥注释偏移（块注释按换行数补位）', ()
     })
 })
 
+describe('F2：注释剥离不得被正则/字符串骗过（掩码 + 未闭合不当注释）', () => {
+    const INFRA =
+        "import { syncService } from '@nao-todo/infrastructure/src/persistence-sync/sync-service'"
+
+    it('① 正则字面量 `const p = /[/*]/` + 后置真实越界 import ⇒ 仍被抓到（红）', () => {
+        const root = makeRoot({
+            config: BASE_CONFIG,
+            files: {
+                ...BASE_FILES,
+                'apps/web/src/regex-trap.ts': `const pattern = /[/*]/\n${INFRA}\nexport const hit = pattern\n`
+            }
+        })
+        const result = run(root)
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('新增越界：apps/web/src/regex-trap.ts')
+
+        const source = `const pattern = /[/*]/\n${INFRA}\n`
+        expect(
+            collectModuleUsages(stripComments(source)).map((usage) => usage.specifier)
+        ).toContain('@nao-todo/infrastructure/src/persistence-sync/sync-service')
+    })
+
+    it('② 真注释里写 @nao-todo/infrastructure（复刻 use-task-history.ts）⇒ 不计命中（绿）', () => {
+        const source = [
+            '// 见 @nao-todo/infrastructure/src/persistence-local/session/local-session 的说明',
+            "/* import { localSession } from '@nao-todo/infrastructure/src/persistence-local/session/local-session' */",
+            'export const ok = 1',
+            ''
+        ].join('\n')
+        expect(
+            collectModuleUsages(stripComments(source)).filter((usage) =>
+                usage.specifier.startsWith('@nao-todo/infrastructure')
+            )
+        ).toEqual([])
+    })
+
+    it('③ 字符串 / 模板字面量里含 `/*` ⇒ 不吞后续 import（绿）', () => {
+        const source = ["const a = '/* 不是注释'", 'const b = `/* 也不是 ${a}`', INFRA, ''].join(
+            '\n'
+        )
+        const specifiers = collectModuleUsages(stripComments(source)).map(
+            (usage) => usage.specifier
+        )
+        expect(specifiers).toContain('@nao-todo/infrastructure/src/persistence-sync/sync-service')
+    })
+
+    it('④ 正常块注释 + 多行 import ⇒ 行号 = 说明符实际行（M4 不回退）', () => {
+        const source = [
+            '/*',
+            ' * 块注释（内部不含 import）',
+            ' */',
+            'import {',
+            '    syncStatus,',
+            "} from '@nao-todo/infrastructure/src/persistence-sync/sync-status'",
+            ''
+        ].join('\n')
+        const usages = collectModuleUsages(stripComments(source))
+        expect(usages).toHaveLength(1)
+        expect(usages[0]?.line).toBe(6)
+    })
+})
+
 describe('六道校验（fixture 根注入）', () => {
     it('基线一致 ⇒ 绿（files = 有命中文件数；assembly / type / runtime 分项）', () => {
         const root = makeRoot({ config: BASE_CONFIG, files: BASE_FILES })
@@ -380,7 +442,7 @@ describe('六道校验（fixture 根注入）', () => {
         })
         const driftResult = run(drift, { status: 'missing-file' })
         expect(driftResult.ok).toBe(false)
-        expect(driftResult.violations.join('\n')).toContain('基线首建但声明数与实况不符')
+        expect(driftResult.violations.join('\n')).toContain('legacy.baseline 声明与实际不符')
     })
 
     it('M3-③ 取不到 base ref ⇒ fail-closed 红（不许退回跳过）', () => {
@@ -472,5 +534,31 @@ describe('六道校验（fixture 根注入）', () => {
         const result = run(root)
         expect(result.ok).toBe(true)
         expect(result.notes.join('\n')).toContain('matched 仅展示，不参与判定')
+    })
+
+    it('F3：稳态（base 存在）下 `legacy.baseline.runtime` 改错 ⇒ 红', () => {
+        const root = makeRoot({
+            config: {
+                ...BASE_CONFIG,
+                legacy: { baseline: { runtime: 99, type: 0 }, entries: [ENTRY_FEATURE] }
+            },
+            files: BASE_FILES
+        })
+        const result = run(root)
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain(
+            'legacy.baseline 声明与实际不符：runtime 声明 99 实际 1'
+        )
+    })
+
+    it('F4：自身 config 损坏 ⇒ 干净 FAIL 块（不抛未捕获异常）', () => {
+        const root = makeRoot({ files: BASE_FILES })
+        mkdirSync(join(root, 'scripts'), { recursive: true })
+        writeFileSync(join(root, 'scripts/layer-boundaries.json'), '{"legacy": {broken')
+        expect(() => run(root)).not.toThrow()
+        const result = run(root)
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('自身基线 JSON 解析失败')
+        expect(result.summary.files).toBe(0)
     })
 })

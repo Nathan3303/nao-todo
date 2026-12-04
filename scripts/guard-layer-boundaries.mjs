@@ -10,6 +10,9 @@
  *  3. 排除 = `__tests__/`、`*.test.ts`、`dist|out|build|coverage`；`*.d.ts` **当前不计**（写死，值为 0）；
  *  4. 命中 = 说明符**以 `@nao-todo/infrastructure` 开头**（含根桶与 `/src/*` 全部子路径）；
  *  5. **先剥注释再匹配**（`apps/web/src/hooks/use-task-history.ts` 注释里就有这串路径，不剥必误报）。
+ *     剥离做法 = **掩码**：注释字符换成空格（保留换行与列宽），行号/列号不偏移（M4）；
+ *     **`/*` 找不到配对的 `*\/` ⇒ 不当注释、原样保留**（例：正则字面量 `/[\/*]/` 会被误判成注释开头，
+ *     若按注释吞到 EOF 则后续真实 import 消失 ⇒ 越界可恒绿 · F2）。
  *
  * 二、分类器（唯一脆弱点，夹具在 `packages/shared/__tests__/guard-layer-boundaries.test.ts`）
  *  - `import type { … }`（含多行）· `export type { … }` · 行内 `import { type A, type B }` ⇒ **type**；
@@ -123,18 +126,25 @@ export const stripComments = (src) => {
             continue
         }
         if (c === '/' && src[i + 1] === '/') {
+            // 行注释：掩码为等量空格（保留列宽与后续换行），避免行号/列号偏移
             const nl = src.indexOf('\n', i)
-            i = nl === -1 ? n : nl
+            const stop = nl === -1 ? n : nl
+            out += src.slice(i, stop).replace(/[^\n]/g, ' ')
+            i = stop
             continue
         }
         if (c === '/' && src[i + 1] === '*') {
             const end = src.indexOf('*/', i + 2)
-            const stop = end === -1 ? n : end + 2
-            // M4：块注释按**内容换行数**补等量 `\n`，否则行号整体上移（红字会指错行）
-            const chunk = src.slice(i, stop)
-            const newlines = chunk.match(/\n/g)?.length ?? 0
-            out += '\n'.repeat(newlines)
-            i = stop
+            if (end === -1) {
+                // F2：找不到配对的 `*/`（典型：正则字面量 `/[/*]/` 被误判成注释开头）⇒
+                // ⛔ 不当注释：原样保留该字符，后续真实 import 不会被吞（否则越界可恒绿）
+                out += c
+                i += 1
+                continue
+            }
+            // 注释：掩码为等量空格，**保留换行与长度**（M4：行号/列号都不偏移）
+            out += src.slice(i, end + 2).replace(/[^\n]/g, ' ')
+            i = end + 2
             continue
         }
         out += c
@@ -339,6 +349,16 @@ export const readBaseBaseline = (root, configPath, baseRef) => {
  *   }
  * }}
  */
+/** 空 summary（提前失败时用；字段与正常返回同形） */
+const emptySummary = () => ({
+    files: 0,
+    scanned: 0,
+    assembly: { total: 0, web: 0, desktop: 0 },
+    type: { total: 0, web: 0, desktop: 0 },
+    runtime: { total: 0, web: 0, desktop: 0 },
+    runtimeList: []
+})
+
 export const runLayerBoundaries = (options = {}) => {
     const root = options.root ?? ROOT
     const configPath = options.configPath ?? CONFIG_PATH
@@ -353,16 +373,24 @@ export const runLayerBoundaries = (options = {}) => {
             ok: false,
             violations: [`基线文件不存在：${configPath}（守卫拒绝空转）`],
             notes,
-            summary: {
-                files: 0,
-                assembly: { total: 0, web: 0, desktop: 0 },
-                type: { total: 0, web: 0, desktop: 0 },
-                runtime: { total: 0, web: 0, desktop: 0 },
-                runtimeList: []
-            }
+            summary: emptySummary()
         }
     }
-    const config = JSON.parse(readFileSync(configFile, 'utf8'))
+    // F4：自身 config 损坏也要走与其他违规同形的 FAIL 块（⛔ 不抛未捕获异常）
+    let config
+    try {
+        config = JSON.parse(readFileSync(configFile, 'utf8'))
+    } catch (error) {
+        return {
+            ok: false,
+            violations: [
+                `自身基线 JSON 解析失败：${configPath}（${/** @type {Error} */ (error).message}）` +
+                    '—— 请修复该文件（守卫无法在损坏的基线上给出结论）'
+            ],
+            notes,
+            summary: emptySummary()
+        }
+    }
     const patterns = config?.assembly?.patterns ?? []
     const legacyEntries = config?.legacy?.entries ?? []
     const baseRef =
@@ -495,23 +523,11 @@ export const runLayerBoundaries = (options = {}) => {
                 '（⛔ 不得降级为「基线首建」，否则损坏的基线会被静默绕过）'
         )
     } else if (base.status === 'missing-file') {
-        // 基线首建特例：base 里没有该文件 ⇒ 允许建立，但必须与 JSON 声明的基线数一致，并显式打印
-        const declared = config?.legacy?.baseline ?? {}
-        const drift = []
-        if (declared.runtime !== counts.runtime.total) {
-            drift.push(`runtime 声明 ${declared.runtime} 实际 ${counts.runtime.total}`)
-        }
-        if (declared.type !== counts.type.total) {
-            drift.push(`type 声明 ${declared.type} 实际 ${counts.type.total}`)
-        }
-        if (drift.length > 0) {
-            violations.push(`基线首建但声明数与实况不符：${drift.join(' / ')}`)
-        } else {
-            notes.push(
-                `${baseRef} 无 ${configPath}（基线首建）⇒ 允许建立，已校验条目数 == JSON 声明基线` +
-                    `（runtime ${counts.runtime.total} / type ${counts.type.total}）`
-            )
-        }
+        // 基线首建特例：base 里没有该文件 ⇒ 允许建立（声明数校验在下面统一做）
+        notes.push(
+            `${baseRef} 无 ${configPath}（基线首建）⇒ 允许建立；条目数 == JSON 声明基线` +
+                `（runtime ${counts.runtime.total} / type ${counts.type.total}）`
+        )
     } else {
         const baseEntries = base.config?.legacy?.entries ?? []
         const baseKeys = new Set(baseEntries.map(entryKey))
@@ -525,6 +541,22 @@ export const runLayerBoundaries = (options = {}) => {
         notes.push(
             `基线比对：${baseRef} 条目 ${baseEntries.length} → 当前 ${legacyEntries.length}` +
                 `（键 = file::kind；删除允许，新增即红）`
+        )
+    }
+
+    // —— 校验 3c（F3）：`legacy.baseline` 自报数必须与实际条目数一致（稳态也校验） ——
+    // 条目数需要人维护（不是 `matched` 那种守卫自算值）⇒ 声明漂移会让「只减不增」失真
+    const declaredLegacy = config?.legacy?.baseline ?? {}
+    const baselineDrift = []
+    if (declaredLegacy.runtime !== counts.runtime.total) {
+        baselineDrift.push(`runtime 声明 ${declaredLegacy.runtime} 实际 ${counts.runtime.total}`)
+    }
+    if (declaredLegacy.type !== counts.type.total) {
+        baselineDrift.push(`type 声明 ${declaredLegacy.type} 实际 ${counts.type.total}`)
+    }
+    if (baselineDrift.length > 0) {
+        violations.push(
+            `legacy.baseline 声明与实际不符：${baselineDrift.join(' / ')}（改条目必须同步 baseline）`
         )
     }
 
