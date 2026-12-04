@@ -1,5 +1,5 @@
 import { hasCredentialFailureSignal } from '@nao-todo/domain-identity'
-import type { GoError } from '@nao-todo/shared/types'
+import type { GoError } from '@nao-todo/kernel'
 import { isNormalizedNetworkError } from './network-failure'
 
 /**

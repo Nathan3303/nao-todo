@@ -9,6 +9,7 @@
         "src/built-in/**/*"
     ],
     "dependencies": {
+        "@nao-todo/kernel": "workspace:*",
         "@nao-todo/shared": "workspace:*",
         "@nao-todo/domain-project": "workspace:*",
         "@nao-todo/domain-identity": "workspace:*",

@@ -1,4 +1,4 @@
-import type { Go } from '../types'
+import type { Go } from '@nao-todo/kernel'
 import dayjs from 'dayjs'
 import { t, type LocaleKey } from '../locales'
 

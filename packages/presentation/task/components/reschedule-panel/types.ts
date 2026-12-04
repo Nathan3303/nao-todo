@@ -1,5 +1,5 @@
 import type { TaskUseCase } from '@nao-todo/domain-task'
-import type { GetTasksOptions } from '@nao-todo/shared'
+import type { GetTasksOptions } from '@nao-todo/kernel'
 
 // 重新安排任务面板属性
 export type TaskReschedulePanelProps = {

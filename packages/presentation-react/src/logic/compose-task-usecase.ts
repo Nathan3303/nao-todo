@@ -15,9 +15,9 @@ import {
 import { TaskCheckItemRepoImpl } from '@nao-todo/infrastructure/src/persistence-go/task/task-check-item-repo-impl'
 import { TaskCommentRepoImpl } from '@nao-todo/infrastructure/src/persistence-go/task/task-comment-repo-impl'
 import { TaskRepoImpl } from '@nao-todo/infrastructure/src/persistence-go/task/task-repo-impl'
-import type { GetTasksOptions } from '@nao-todo/shared/constants/task'
+import type { GetTasksOptions } from '@nao-todo/kernel'
 import type { Requester } from '@nao-todo/shared/requester/types'
-import type { GoError } from '@nao-todo/shared/types'
+import type { GoError } from '@nao-todo/kernel'
 import type { TaskStoreCore } from './task-store-core'
 
 /**

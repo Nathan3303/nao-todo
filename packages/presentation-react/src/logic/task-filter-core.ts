@@ -1,4 +1,4 @@
-import type { GetTasksOptions } from '@nao-todo/shared/constants/task'
+import type { GetTasksOptions } from '@nao-todo/kernel'
 import type { TaskViewObject } from '@nao-todo/domain-task'
 import type { LocaleKey } from '@nao-todo/shared/locales/types'
 

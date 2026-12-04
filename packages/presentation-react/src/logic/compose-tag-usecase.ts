@@ -7,7 +7,7 @@ import {
 import { TagPreferenceRepoImpl } from '@nao-todo/infrastructure/src/persistence-go/tag/tag-preference'
 import { TagRepoImpl } from '@nao-todo/infrastructure/src/persistence-go/tag/tag'
 import type { Requester } from '@nao-todo/shared/requester/types'
-import type { GoError } from '@nao-todo/shared/types'
+import type { GoError } from '@nao-todo/kernel'
 import type { TagStoreCore } from './tag-store-core'
 
 /**

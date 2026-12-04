@@ -1,4 +1,4 @@
-import type { Go } from '@nao-todo/shared/types'
+import type { Go } from '@nao-todo/kernel'
 import { USER_PASSWORD_REGEXP } from '../constants'
 
 export class RestoreUserValueObject {

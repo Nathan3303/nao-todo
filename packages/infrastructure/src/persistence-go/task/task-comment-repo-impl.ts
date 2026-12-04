@@ -4,7 +4,8 @@ import {
     TaskCommentRepository,
     UpdateTaskCommentValueObject
 } from '@nao-todo/domain-task'
-import type { GoAsync, Requester } from '@nao-todo/shared'
+import type { GoAsync } from '@nao-todo/kernel'
+import type { Requester } from '@nao-todo/shared'
 import { authHeaders } from '../utils'
 import {
     createTaskCommentRes2Entity,

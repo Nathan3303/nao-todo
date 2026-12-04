@@ -7,7 +7,7 @@ import {
 import { ProjectPreferenceRepoImpl } from '@nao-todo/infrastructure/src/persistence-go/project/project-preference-repo-impl'
 import { ProjectRepoImpl } from '@nao-todo/infrastructure/src/persistence-go/project/project-repo-impl'
 import type { Requester } from '@nao-todo/shared/requester/types'
-import type { GoError } from '@nao-todo/shared/types'
+import type { GoError } from '@nao-todo/kernel'
 import type { ProjectStoreCore } from './project-store-core'
 
 /**

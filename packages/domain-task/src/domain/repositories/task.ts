@@ -1,4 +1,4 @@
-import type { GoAsync, Pagination } from '@nao-todo/shared/types'
+import type { GoAsync, Pagination } from '@nao-todo/kernel'
 import { TaskEntity } from '../entities'
 import { CreateTaskValueObject, UpdateTaskValueObject } from '../valueobjects'
 import type { TaskUpdateOrigin } from '../valueobjects'

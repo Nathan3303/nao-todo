@@ -7,7 +7,7 @@ import {
     UserRepository,
     UserSessionValueObject
 } from '@nao-todo/domain-identity'
-import type { GoAsync } from '@nao-todo/shared'
+import type { GoAsync } from '@nao-todo/kernel'
 import { userEntityToRecord, userRecordToEntity } from '../converters/user'
 import type { NaoTodoLocalDatabase } from '../db/local-database'
 import { localDatabase } from '../db/local-database'

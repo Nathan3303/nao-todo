@@ -1,6 +1,6 @@
 import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import type { TaskViewObject } from '@nao-todo/domain-task'
-import type { TaskColumnOptions } from '@nao-todo/shared'
+import type { TaskColumnOptions } from '@nao-todo/kernel'
 import type { TaskListContext, TaskListEmits, TaskListProps } from './types'
 import useMultiSelect from './use-multi-select'
 import { isTaskExpired } from '@nao-todo/shared/utils/date-checker'

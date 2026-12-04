@@ -1,4 +1,4 @@
-import type { GoAsync, Pagination } from '@nao-todo/shared/types'
+import type { GoAsync, Pagination } from '@nao-todo/kernel'
 import { PomodoroRecordEntity } from '../entities'
 import { CreatePomodoroRecordValueObject } from '../valueobjects'
 

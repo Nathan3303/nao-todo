@@ -3,9 +3,9 @@ import type {
     GetTasksSortOptions,
     Go,
     GoAsync,
-    Subscriber,
     TaskColumnOptions
-} from '@nao-todo/shared'
+} from '@nao-todo/kernel'
+import type { Subscriber } from '@nao-todo/shared'
 import { t } from '@nao-todo/shared/locales'
 import { unwrapError } from '@nao-todo/shared/utils/user-facing-go-error'
 import { NueConfirm, NueMessage } from 'nue-ui'

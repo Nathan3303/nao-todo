@@ -1,10 +1,10 @@
-import type { Pagination } from '@nao-todo/shared/types/pagination'
+import type { Pagination } from '@nao-todo/kernel'
 import {
     CreatePomodoroRecordValueObject,
     PomodoroRecordEntity,
     PomodoroRecordRepository
 } from '@nao-todo/domain-pomodoro'
-import type { GoAsync } from '@nao-todo/shared'
+import type { GoAsync } from '@nao-todo/kernel'
 import { pomodoroRecordEntityToItem, pomodoroRecordItemToEntity } from '../converters/pomodoro'
 import type { NaoTodoLocalDatabase } from '../db/local-database'
 import { localDatabase } from '../db/local-database'

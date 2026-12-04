@@ -1,4 +1,4 @@
-import type { Go } from '@nao-todo/shared/types'
+import type { Go } from '@nao-todo/kernel'
 
 /**
  * 创建任务清单值对象

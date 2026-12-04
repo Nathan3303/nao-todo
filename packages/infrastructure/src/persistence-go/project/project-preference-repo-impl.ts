@@ -1,5 +1,6 @@
 import { ProjectPreferenceEntity, ProjectPreferenceRepository } from '@nao-todo/domain-project'
-import type { Requester, GoAsync } from '@nao-todo/shared'
+import type { GoAsync } from '@nao-todo/kernel'
+import type { Requester } from '@nao-todo/shared'
 import { defaultProjectPreferenceRes2Entity, projectPreferenceRes2Entity } from './converters'
 import { ProjectPreferenceRes, ResponseData } from '../models'
 import { authHeaders } from '../utils'

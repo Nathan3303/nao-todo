@@ -1,6 +1,6 @@
 import { computed } from 'vue'
 import { t, type LocaleKey } from '@nao-todo/shared/locales'
-import { type TaskColumnOptions } from '@nao-todo/shared/constants'
+import type { TaskColumnOptions } from '@nao-todo/kernel'
 import { TASK_PRIORITIES, type TaskPriority, type TaskSortFields } from '@nao-todo/domain-task'
 
 /**

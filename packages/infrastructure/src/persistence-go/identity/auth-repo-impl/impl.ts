@@ -4,7 +4,8 @@ import type {
     SignUpValueObject,
     AuthSessionValueObject
 } from '@nao-todo/domain-identity'
-import type { GoAsync, Requester } from '@nao-todo/shared'
+import type { GoAsync } from '@nao-todo/kernel'
+import type { Requester } from '@nao-todo/shared'
 import type { CheckInRes, ResponseData, SignInRes } from '../../models'
 import {
     signInResToAuthSessionValueObject,

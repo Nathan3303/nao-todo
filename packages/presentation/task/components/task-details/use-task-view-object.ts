@@ -1,7 +1,7 @@
 import dayjs from 'dayjs'
 import { ref, watch } from 'vue'
 import { NueMessage } from 'nue-ui'
-import type { GoError } from '@nao-todo/shared'
+import type { GoError } from '@nao-todo/kernel'
 import {
     isGivenUpBy,
     isStarMarkedBy,

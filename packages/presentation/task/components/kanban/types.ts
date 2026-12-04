@@ -1,5 +1,5 @@
 import type { TaskTagViewObject, TaskUseCase, TaskViewObject } from '@nao-todo/domain-task'
-import type { GetTasksOptions, GetTasksSortOptions, TaskColumnOptions } from '@nao-todo/shared'
+import type { GetTasksOptions, GetTasksSortOptions, TaskColumnOptions } from '@nao-todo/kernel'
 import type { ComputedRef, Ref } from 'vue'
 import type { KanbanColumnPaging, KanbanColumnSummary } from './use-kanban-column-paging'
 

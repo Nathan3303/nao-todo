@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { computed, nextTick, ref, type Component, type InjectionKey, type Ref } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
-import { defaultColumns } from '@nao-todo/shared/constants'
+import { defaultColumns } from '@nao-todo/kernel'
 import { t } from '@nao-todo/shared/locales'
 import { nueUI } from '@/nue-ui-register'
 import BuiltInProjectOperationsDropdown from '../built-in-project/header/operation-dropdown.vue'

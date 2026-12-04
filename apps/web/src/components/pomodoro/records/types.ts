@@ -3,7 +3,7 @@ import type {
     PomodoroType,
     PomodoroViewObject
 } from '@nao-todo/domain-pomodoro'
-import { GetTasksOptions } from '@nao-todo/shared/constants'
+import type { GetTasksOptions } from '@nao-todo/kernel'
 
 export type PomodoroRecordsColumnKey =
     | 'type'

@@ -4,7 +4,8 @@ import {
     ProjectRepository,
     UpdateProjectValueObject
 } from '@nao-todo/domain-project'
-import type { GoAsync, Requester } from '@nao-todo/shared'
+import type { GoAsync } from '@nao-todo/kernel'
+import type { Requester } from '@nao-todo/shared'
 import type {
     BatchUpdateProjectRes,
     CreateProjectRes,

@@ -1,4 +1,4 @@
-import type { Go } from '@nao-todo/shared/types'
+import type { Go } from '@nao-todo/kernel'
 
 /**
  * Pomodoro 列表查询选项

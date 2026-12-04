@@ -1,5 +1,5 @@
 import { t, type LocaleKey } from '@nao-todo/shared/locales'
-import { type GoAsync, type GoError } from '@nao-todo/shared/types'
+import type { GoAsync, GoError } from '@nao-todo/kernel'
 import { type Subscriber } from '@nao-todo/shared/hooks'
 import dayjs from 'dayjs'
 import { NueConfirm, NueMessage } from 'nue-ui'

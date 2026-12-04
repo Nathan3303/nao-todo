@@ -1,11 +1,7 @@
 import { t } from '@nao-todo/shared/locales'
 import { unwrapError } from '@nao-todo/shared/utils/user-facing-go-error'
-import {
-    type GetTasksOptions,
-    type GetTasksSortOptions,
-    type TaskColumnOptions
-} from '@nao-todo/shared/constants'
-import { type Go, type GoAsync } from '@nao-todo/shared/types'
+import type { GetTasksOptions, GetTasksSortOptions, TaskColumnOptions } from '@nao-todo/kernel'
+import type { Go, GoAsync } from '@nao-todo/kernel'
 import { type Subscriber } from '@nao-todo/shared/hooks'
 import { NueConfirm, NueMessage } from 'nue-ui'
 import { useProjectsStore } from '../stores'

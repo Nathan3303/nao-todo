@@ -1,6 +1,6 @@
 import type { ComputedRef, Ref } from 'vue'
 import type { TaskViewObject, TaskTagViewObject } from '@nao-todo/domain-task'
-import type { TaskColumnOptions, GetTasksSortOptions } from '@nao-todo/shared'
+import type { TaskColumnOptions, GetTasksSortOptions } from '@nao-todo/kernel'
 
 export type TaskListProps = {
     tags: TaskTagViewObject[]

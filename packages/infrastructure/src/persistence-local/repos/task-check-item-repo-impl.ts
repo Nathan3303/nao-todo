@@ -4,7 +4,7 @@ import {
     TaskCheckItemRepository,
     UpdateTaskCheckItemValueObject
 } from '@nao-todo/domain-task'
-import type { GoAsync } from '@nao-todo/shared'
+import type { GoAsync } from '@nao-todo/kernel'
 import { taskCheckItemEntityToRecord, taskCheckItemRecordToEntity } from '../converters/task'
 import { isNotDeleted } from '../utils'
 import type { NaoTodoLocalDatabase } from '../db/local-database'

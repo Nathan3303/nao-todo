@@ -1,5 +1,5 @@
 import { TagEntity, TagRepository } from '@nao-todo/domain-tag'
-import type { GoAsync } from '@nao-todo/shared'
+import type { GoAsync } from '@nao-todo/kernel'
 import { tagEntityToRecord, tagRecordToEntity } from '../converters/tag'
 import type { NaoTodoLocalDatabase } from '../db/local-database'
 import { localDatabase } from '../db/local-database'

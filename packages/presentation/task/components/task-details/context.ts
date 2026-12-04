@@ -1,4 +1,5 @@
-import type { DialogManager, GoAsync, GoError, Subscriber } from '@nao-todo/shared'
+import type { GoAsync, GoError } from '@nao-todo/kernel'
+import type { DialogManager, Subscriber } from '@nao-todo/shared'
 import type { ComputedRef, InjectionKey, Ref } from 'vue'
 import type { TaskCheckItemHandler, TaskCommentHandler, TaskHandler } from '../../handlers'
 import type {

@@ -1,5 +1,5 @@
 import { Entity } from '@nao-todo/shared/entity'
-import { JsonStringValueObject } from '@nao-todo/shared/valueobjects/json-string'
+import { JsonStringValueObject } from '@nao-todo/kernel'
 
 /**
  * 标签偏好实体

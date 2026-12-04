@@ -6,7 +6,8 @@ import type { UserViewObject } from '@nao-todo/domain-identity'
 import type { TagViewObject } from '@nao-todo/domain-tag'
 import type { TaskUseCase, TaskViewObject } from '@nao-todo/domain-task'
 import type { BuiltInProjectHandler } from '@nao-todo/presentation/built-in-project'
-import type { DialogManager, Subscriber, TaskColumnOptions } from '@nao-todo/shared'
+import type { TaskColumnOptions } from '@nao-todo/kernel'
+import type { DialogManager, Subscriber } from '@nao-todo/shared'
 import type { ComputedRef, InjectionKey } from 'vue'
 
 // BuiltInProject 视图上下文

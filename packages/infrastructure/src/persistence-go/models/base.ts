@@ -14,7 +14,7 @@ export type ListRequestBase = {
 }
 
 // 数据响应模型
-import type { Pagination } from '@nao-todo/shared/types/pagination'
+import type { Pagination } from '@nao-todo/kernel'
 
 export type ResponseData = {
     code: number

@@ -1,4 +1,4 @@
-import type { NullableString } from '../../types'
+import type { NullableString } from '@nao-todo/kernel'
 
 export type ProjectFormVO = {
     icon: string

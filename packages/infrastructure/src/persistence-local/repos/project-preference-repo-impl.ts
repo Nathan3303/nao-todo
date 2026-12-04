@@ -1,6 +1,6 @@
 import type { ProjectPreferenceEntity } from '@nao-todo/domain-project'
 import { ProjectPreferenceRepository } from '@nao-todo/domain-project'
-import type { GoAsync } from '@nao-todo/shared'
+import type { GoAsync } from '@nao-todo/kernel'
 import { getRequesterImpl, type Requester } from '@nao-todo/shared/requester'
 import {
     projectPreferenceEntityToRecord,

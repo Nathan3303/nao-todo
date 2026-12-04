@@ -1,4 +1,4 @@
-import type { GoAsync } from '@nao-todo/shared/types'
+import type { GoAsync } from '@nao-todo/kernel'
 import { TagService } from '../../domain'
 
 import type { TagPreferenceRepository, TagRepository } from '../../domain'

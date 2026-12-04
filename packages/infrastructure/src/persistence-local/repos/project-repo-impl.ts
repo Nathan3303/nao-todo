@@ -4,7 +4,7 @@ import {
     ProjectRepository,
     UpdateProjectValueObject
 } from '@nao-todo/domain-project'
-import type { GoAsync } from '@nao-todo/shared'
+import type { GoAsync } from '@nao-todo/kernel'
 import { projectEntityToRecord, projectRecordToEntity } from '../converters/project'
 import { isNotDeleted } from '../utils'
 import type { NaoTodoLocalDatabase } from '../db/local-database'

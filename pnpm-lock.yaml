@@ -501,6 +501,9 @@ importers:
       '@nao-todo/infrastructure':
         specifier: workspace:*
         version: link:../../packages/infrastructure
+      '@nao-todo/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
       '@nao-todo/presentation':
         specifier: workspace:*
         version: link:../../packages/presentation
@@ -513,18 +516,27 @@ importers:
 
   packages/domain-built-in-project:
     dependencies:
+      '@nao-todo/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@nao-todo/shared':
         specifier: workspace:*
         version: link:../shared
 
   packages/domain-identity:
     dependencies:
+      '@nao-todo/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@nao-todo/shared':
         specifier: workspace:*
         version: link:../shared
 
   packages/domain-pomodoro:
     dependencies:
+      '@nao-todo/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@nao-todo/shared':
         specifier: workspace:*
         version: link:../shared
@@ -534,18 +546,27 @@ importers:
 
   packages/domain-project:
     dependencies:
+      '@nao-todo/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@nao-todo/shared':
         specifier: workspace:*
         version: link:../shared
 
   packages/domain-tag:
     dependencies:
+      '@nao-todo/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@nao-todo/shared':
         specifier: workspace:*
         version: link:../shared
 
   packages/domain-task:
     dependencies:
+      '@nao-todo/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@nao-todo/shared':
         specifier: workspace:*
         version: link:../shared
@@ -570,6 +591,9 @@ importers:
       '@nao-todo/domain-task':
         specifier: workspace:*
         version: link:../domain-task
+      '@nao-todo/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@nao-todo/shared':
         specifier: workspace:*
         version: link:../shared
@@ -584,8 +608,13 @@ importers:
         specifier: ^6.0.0
         version: 6.2.5
 
+  packages/kernel: {}
+
   packages/presentation:
     dependencies:
+      '@nao-todo/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       pinia:
         specifier: ^3.0.0
         version: 3.0.4(typescript@5.4.5)(vue@3.5.46(typescript@5.4.5))
@@ -598,6 +627,9 @@ importers:
       '@nao-todo/domain-identity':
         specifier: workspace:^
         version: link:../domain-identity
+      '@nao-todo/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@nao-todo/shared':
         specifier: workspace:^
         version: link:../shared
@@ -613,6 +645,9 @@ importers:
       '@nao-todo/infrastructure':
         specifier: workspace:*
         version: link:../infrastructure
+      '@nao-todo/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@nao-todo/shared':
         specifier: workspace:*
         version: link:../shared
@@ -632,6 +667,9 @@ importers:
 
   packages/shared:
     dependencies:
+      '@nao-todo/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       vue:
         specifier: ^3.5.0
         version: 3.5.46(typescript@5.4.5)

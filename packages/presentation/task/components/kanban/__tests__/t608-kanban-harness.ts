@@ -17,12 +17,8 @@ import {
 import { ref, type Ref } from 'vue'
 import { vi } from 'vite-plus/test'
 import type { TaskViewObject } from '@nao-todo/domain-task'
-import {
-    defaultColumns,
-    type GetTasksOptions,
-    type GetTasksSortOptions,
-    type TaskColumnOptions
-} from '@nao-todo/shared/constants'
+import type { GetTasksOptions, GetTasksSortOptions, TaskColumnOptions } from '@nao-todo/kernel'
+import { defaultColumns } from '@nao-todo/kernel'
 import { t } from '@nao-todo/shared/locales'
 // 走桶导入（而非 `../kanban.vue`）：与页面/适配器侧**同一模块入口**。若两处入口混用，
 // 测试环境里桶的 `export const TaskKanban = <SFC 默认导出>` 会因模块求值顺序变成空对象（组件渲染为空）。

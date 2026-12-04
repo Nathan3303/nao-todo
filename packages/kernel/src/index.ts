@@ -1,0 +1,12 @@
+/**
+ * `@nao-todo/kernel` 唯一入口（AC6 清单制）
+ * @description 只放领域中立的内核：分页元数据 / `Go` 结果类型 / 可空类型 / 任务查询契约 /
+ *              列可见性契约 + 默认值 / 去副作用的 JSON 对象值对象。
+ *              ⛔ 禁深路径导入（只许 `@nao-todo/kernel`）；零 workspace 依赖、零运行时依赖。
+ */
+export type * from './pagination'
+export type * from './golang'
+export type * from './nullable'
+export type * from './task-query'
+export * from './task-preferences'
+export { JsonStringValueObject } from './json-object'

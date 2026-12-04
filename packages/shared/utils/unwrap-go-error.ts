@@ -1,4 +1,4 @@
-import type { GoError } from '../types'
+import type { GoError } from '@nao-todo/kernel'
 
 /**
  * 解析错误信息

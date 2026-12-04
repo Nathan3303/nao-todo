@@ -1,4 +1,4 @@
-import { JsonStringValueObject } from '@nao-todo/shared/valueobjects/json-string'
+import { JsonStringValueObject } from '@nao-todo/kernel'
 
 /**
  * 内置清单偏好

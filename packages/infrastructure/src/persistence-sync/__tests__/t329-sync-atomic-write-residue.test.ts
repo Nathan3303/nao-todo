@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { Requester } from '@nao-todo/shared'
-import { JsonStringValueObject } from '@nao-todo/shared/valueobjects/json-string'
+import { JsonStringValueObject } from '@nao-todo/kernel'
 import {
     CreatePomodoroRecordValueObject,
     CreatePomodoroValueObject

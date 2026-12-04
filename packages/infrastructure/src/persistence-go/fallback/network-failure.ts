@@ -1,4 +1,4 @@
-import type { GoError } from '@nao-todo/shared/types'
+import type { GoError } from '@nao-todo/kernel'
 import { unwrapError } from '@nao-todo/shared/utils/unwrap-go-error'
 import { NORMALIZED_NETWORK_ERROR_MESSAGES } from '@nao-todo/shared/requester/network-error-messages'
 

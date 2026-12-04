@@ -2,7 +2,8 @@ import type { UserViewObject } from '@nao-todo/domain-identity'
 import type { TagPreferenceViewObject, TagUseCase, TagViewObject } from '@nao-todo/domain-tag'
 import type { TaskUseCase, TaskViewObject } from '@nao-todo/domain-task'
 import type { TagHandler } from '@nao-todo/presentation/tag'
-import type { DialogManager, Subscriber, TaskColumnOptions } from '@nao-todo/shared'
+import type { TaskColumnOptions } from '@nao-todo/kernel'
+import type { DialogManager, Subscriber } from '@nao-todo/shared'
 import type { ComputedRef, InjectionKey } from 'vue'
 
 export type TagViewContext = {

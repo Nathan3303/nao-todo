@@ -1,4 +1,4 @@
-import type { GoAsync } from '@nao-todo/shared'
+import type { GoAsync } from '@nao-todo/kernel'
 import { useTimerDriver } from '@nao-todo/shared/hooks'
 import { nanoid } from 'nanoid'
 import { defineStore } from 'pinia'
