@@ -139,7 +139,9 @@ describe('T531 · AC1 改动立即生效并持久化', () => {
 
         expect(api.settings.value.notify).toBe(false)
         expect(localSettings()).toMatchObject({ notify: false, sound: true, quietHours: null })
-        expect(mocks.markPreferenceDirty).toHaveBeenCalledWith('userConfig')
+        // 421 P1：入口改为 `preferencePort.markDirty(kind, projectId?, tagId?)` 纯转发
+        // ⇒ 最深处 `markPreferenceDirty` 收到 3 个实参（可选位显式为 undefined；语义等价）
+        expect(mocks.markPreferenceDirty).toHaveBeenCalledWith('userConfig', undefined, undefined)
     })
 
     it('AC3 setSound ⇒ 持久化并推送（声音只影响系统通知）', () => {

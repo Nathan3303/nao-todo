@@ -18,7 +18,7 @@ import {
     UserNicknameUpdater,
     useUserStore
 } from '@nao-todo/presentation-identity'
-import { readCachedNickname } from '@nao-todo/infrastructure/src/persistence-local/session/profile-cache'
+import { readCachedNickname } from '@/hooks/session-facade'
 import { SETTINGS_VIEW_CONTEXT_KEY } from '../context'
 import { useSettingsSignOut } from '../use-settings-sign-out'
 

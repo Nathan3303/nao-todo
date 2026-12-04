@@ -1,7 +1,2 @@
-/**
- * 本地数据启动收敛点（421 P1 · 实现已移入 `hooks/usecases/ports/bootstrap.ts`）
- *
- * @description 本文件**只做 re-export**（web `routes.ts` / `data-plane.ts`、desktop `AppRoot.vue`
- *              调用点零改动）。⛔ 不得在此新增实现 —— 实现只有一处（`ports/bootstrap.ts`）。
- */
+/** 421 P1：实现已移入 `hooks/usecases/ports/bootstrap.ts`（唯一实现）；本文件只做 re-export，⛔ 勿在此加实现。 */
 export { bootstrapLocalData, withBootstrapRetry } from '@/hooks/usecases/ports/bootstrap'

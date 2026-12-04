@@ -34,9 +34,8 @@ import {
     useSubscriber
 } from '@nao-todo/shared/hooks'
 import { sendNotification } from '@nao-todo/shared/utils/notification'
-import { markPreferenceDirty } from '@nao-todo/infrastructure/src/persistence-sync/preference-sync'
-import { getServerTimeOffset } from '@nao-todo/infrastructure/src/persistence-sync/sync-config'
-import { listReminderCandidates } from '@nao-todo/infrastructure/src/persistence-local/repos/task-reminder-candidates'
+import { preferencePort } from '@/hooks/usecases/ports/preference'
+import { syncPort } from '@/hooks/usecases/ports/sync'
 import {
     createClaimLedger,
     createReminderEngine,
@@ -143,7 +142,7 @@ const useIndexView = () => {
     // TASK-26 / M6：侧边栏宽度属设置面偏好 ⇒ 本地写成功后入偏好队列（整快照回传）
     const handleResizeAside = (newWidth: number) => {
         handleResizeAsideBase(newWidth)
-        void markPreferenceDirty('userConfig')
+        void preferencePort.markDirty('userConfig')
     }
 
     /**
@@ -180,7 +179,7 @@ const useIndexView = () => {
      *              见 PRD §五 R1–R9 · §六 NFR · `packages/shared/reminder`。
      */
     const taskUseCase = useTaskUseCase(useTasksStore())
-    const nowCalibratedMs = (): number => Date.now() + getServerTimeOffset()
+    const nowCalibratedMs = (): number => Date.now() + syncPort.serverTimeOffset()
 
     /** localStorage 访问：隐私模式下取属性本身可能抛错 ⇒ 交账本退化为内存账本（AC6） */
     const getReminderStorage = (): Storage | undefined => {
@@ -216,7 +215,7 @@ const useIndexView = () => {
     })
 
     const reminderEngine = createReminderEngine({
-        listCandidates: () => listReminderCandidates(nowCalibratedMs()),
+        listCandidates: () => syncPort.listReminderCandidates(nowCalibratedMs()),
         now: nowCalibratedMs,
         ledger: createClaimLedger({ storage: getReminderStorage() }),
         notify: notifyReminder,

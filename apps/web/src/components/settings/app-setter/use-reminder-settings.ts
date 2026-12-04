@@ -13,7 +13,7 @@
  * @see docs/prds/2026-10-24-reminder-settings.md（§三 范围 1/5 · §五 R5–R8 · §七 AC1/AC9）
  */
 
-import { markPreferenceDirty } from '@nao-todo/infrastructure/src/persistence-sync/preference-sync'
+import { markPreferenceDirty } from '@/hooks/preference-facade'
 import { REMINDER_NOTICE_ACK_KEY } from '@nao-todo/shared/constants/storage-keys'
 import type { LocaleKey } from '@nao-todo/shared/locales'
 import {

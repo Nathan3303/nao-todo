@@ -10,7 +10,7 @@
  *              ⛔ **禁**以「单次读返回空」推断无数据（合法的空清单）；只以镜像存在性判据。
  * @see docs/adr/2026-09-24-stage2-both-ends-local-first.md（PS-16）
  */
-import { resolveUserIdFromStoredJwt } from '@nao-todo/infrastructure/src/persistence-local/session/local-session'
+import { sessionPort } from '@/hooks/usecases/ports/session'
 import { getFirstPullSettled, startWebDataPlane } from '@/data-plane'
 import { hasLocalMirror } from './offline-prerequisites'
 
@@ -65,7 +65,7 @@ const raceTimeout = (promise: Promise<void>, ms: number): Promise<boolean> =>
 export const waitForFirstPullGate = async (
     options: { timeoutMs?: number; onWait?: () => void } = {}
 ): Promise<FirstPullGateState> => {
-    const userId = resolveUserIdFromStoredJwt()
+    const userId = sessionPort.resolveUserIdFromJwt()
     const hasUserId = userId !== null
     const mirror = hasUserId ? await hasLocalMirror(userId) : false
     const online = typeof navigator === 'undefined' ? true : navigator.onLine !== false

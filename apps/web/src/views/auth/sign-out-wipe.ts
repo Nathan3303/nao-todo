@@ -1,6 +1,5 @@
-import { deletionService } from '@nao-todo/infrastructure/src/persistence-local/deletion/deletion-service'
-import { syncService } from '@nao-todo/infrastructure/src/persistence-sync/sync-service'
-import { syncTracker } from '@nao-todo/infrastructure/src/persistence-sync/sync-tracker'
+import { sessionPort } from '@/hooks/usecases/ports/session'
+import { syncPort } from '@/hooks/usecases/ports/sync'
 import { t } from '@nao-todo/shared/locales'
 import { NueConfirm } from 'nue-ui'
 
@@ -21,7 +20,7 @@ import { NueConfirm } from 'nue-ui'
 export const wipeLocalDataOnSignOut = async (userId: string): Promise<boolean> => {
     if (!userId) return true
 
-    let dirty = await syncTracker.countDirty(userId)
+    let dirty = await syncPort.countDirty(userId)
     if (dirty > 0) {
         const [cancelled] = await NueConfirm({
             title: t('signOut.dirtyTitle'),
@@ -33,11 +32,11 @@ export const wipeLocalDataOnSignOut = async (userId: string): Promise<boolean> =
 
         // 「先同步」尽力而为：失败/离线不阻断，转二次确认（明示不可恢复）
         try {
-            await syncService.start()
+            await syncPort.start()
         } catch {
             /* 同步失败：交由二次确认处理 */
         }
-        dirty = await syncTracker.countDirty(userId)
+        dirty = await syncPort.countDirty(userId)
         if (dirty > 0) {
             const [cancelSecond] = await NueConfirm({
                 title: t('signOut.unsavedTitle'),
@@ -49,6 +48,6 @@ export const wipeLocalDataOnSignOut = async (userId: string): Promise<boolean> =
         }
     }
 
-    await deletionService.wipeUserData(userId)
+    await sessionPort.wipeUserData(userId)
     return true
 }

@@ -93,7 +93,7 @@ vi.mock(
     async () => import('@nao-todo/infrastructure')
 )
 
-vi.mock('@/hooks', () => ({
+vi.mock('@/hooks/usecases', () => ({
     useUserUseCase: () => ({ loadUserProfile: mocks.loadUserProfile })
 }))
 
