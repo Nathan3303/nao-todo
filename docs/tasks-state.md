@@ -25,7 +25,10 @@
 - **`T827` 修完（`fdf8bb46`）**：删 `matched`（仅 note）· `assembly.patterns` 纳入集合比对（新增即红）· base JSON 损坏单列 `invalid` fail-closed · CI env 改 `event.before`。P1 模拟（建 `ports/x.ts`）**绿**。
 - **`T824` QA 复验（`e61fa291`）**：`778e6d57` REJECT / `69e4c41b` PASS / `fdf8bb46` PASS；自写全仓兜底扫描 0 例外；全仓 502 文件 / 4077 例 / 0 红（测量提交 `69e4c41b`）。**残留**：`F2`（P2）`stripComments` 被正则字面量含 `/*` 骗过 ⇒ 越界可恒绿 · `F3`/`F4`（P3）· `F5`（信息）。
 - **`T830` 末轮修完（`92ef968f`）**：注释改**等量空格掩码**（行号零偏移）+ **未闭合 `/*` 不当注释**（正则骗不过）；采纳 QA 预埋的「判注释区之外丢失，不判数量差」（避开 `use-task-history.ts` 假阳性）；**校验 3c** 稳态校 `legacy.baseline`；F4 包 try/catch 输出同形 FAIL 块。夹具 **33 例 0 红**，P1 模拟仍绿。
-- **`T831` QA 末轮定向复验中**（`92ef968f`）· **`T832` arch 出 P1 27 处逐文件去向表**（端口映射 / binding 结论 / C 组衔接）。
+- **`T834` QA 合并闸门 = PASS**（`79874da6` 正则态修复后）：A 型构造与 `=>` 形态均红、假阳性面全绿、reader 四态夹具有牙、真实仓 = golden。残留 **P3** 同族（非前缀位置正则 + 类内 `/*` + 尾部块注释）⇒ **Issue #423**（彻底解 = AST/词法解析或把 `)`/`]` 后 `/` 纳入候选）。
+- **✅ P0 已合并（2026-12-04）**：PR #422 → squash **`d09e60be`**（`11de420c..origin/main` = 1 条、无 `wip()`、远端分支已删、CI 双绿、PR 描述已换终稿）；Issue #421 **保持 OPEN**（P1–P3a 未完）。
+- **P1 在制**：分支 `refactor/421-p1`（自 `origin/main` `d09e60be`）；输入 = `docs/reports/2026-12-04-p1-port-mapping.md`（5 列 27 行 + 7 端口模块 + 3 硬约束 + U1–U3 已裁定）。终态期望：`files 41 · assembly 12（web 9 / desktop 3）· type 0 · runtime 0`、`legacy.entries=0`、`baseline 0/0`。
+- **`T832` arch 出 P1 去向表（done）**：5 端口接口（sync/session/preference/history/conflict）+ 2 个实现平移（bootstrap/sync-refresh）= 7 模块，非 27 薄壳；`binding.ts` **不拆**（只加 4 个仓储工厂，149→158 行）；C 组在 P1 内做不等 P3a；组件禁直连端口（9 个走 `hooks/*-facade.ts`）。
 - **PM 已做**：ADR 转「已接受（待落地）」+ ADR 索引行原文字入库（`f5fb199d`）；修复一次自己把 `docs/adr/README.md` CRLF 转 LF 的假 diff（回滚重做、二进制写入）。
 - **⚠️ 调度教训（2026-12-04）**：所有会话**共用同一个 worktree** ⇒ 「RD 改码」与「QA 全仓测试」不得并行（已出现 4 条 `Test timed out in 5000ms` 假红，单跑全绿）。后续批次：**改码与重负载跑必须串行**，或明确指定一方用固定提交的隔离 worktree；派单时写明谁先谁后。
 
