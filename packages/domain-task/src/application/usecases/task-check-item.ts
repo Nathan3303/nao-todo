@@ -1,8 +1,3 @@
-// import {
-// newTaskCheckItemRepository,
-//     TaskCheckItemRepoImpl
-// } from '@nao-todo/infrastructure/backend/task'
-
 import type { GoAsync } from '@nao-todo/shared/types'
 import { TaskCheckItemRepository } from '../../domain/repositories'
 import { TaskErrorCode } from '../../domain/errors'
@@ -19,7 +14,6 @@ import {
     taskCheckItemEntityToViewObject,
     updateTaskCheckItemViewObjectToValueObject
 } from './converters'
-// import { getRequesterImpl } from '@nao-todo/infrastructure/requester'
 
 /**
  * 任务检查项使用案例

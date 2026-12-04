@@ -1,0 +1,562 @@
+#!/usr/bin/env node
+/**
+ * 层边界守卫（DDD 收敛 P0 · Issue #421 · PRD AC1 / AC2 / AC5 / AC9）
+ *
+ * ⚠️ 口径即契约：改动下列任何一条 = 改基线（须在 PR 描述写清 + `qa` 复跑），不得只为「转绿」放宽。
+ *
+ * 一、扫描口径（写死，不自动扩根）
+ *  1. roots = `apps/web/src`、`apps/desktop/src/renderer/src`（golden 的计数只来自这两个根）；
+ *  2. 文件类型 = `.ts / .tsx / .mts / .cts / .js / .mjs / .vue`；
+ *  3. 排除 = `__tests__/`、`*.test.ts`、`dist|out|build|coverage`；`*.d.ts` **当前不计**（写死，值为 0）；
+ *  4. 命中 = 说明符**以 `@nao-todo/infrastructure` 开头**（含根桶与 `/src/*` 全部子路径）；
+ *  5. **先剥注释再匹配**（`apps/web/src/hooks/use-task-history.ts` 注释里就有这串路径，不剥必误报）。
+ *
+ * 二、分类器（唯一脆弱点，夹具在 `packages/shared/__tests__/guard-layer-boundaries.test.ts`）
+ *  - `import type { … }`（含多行）· `export type { … }` · 行内 `import { type A, type B }` ⇒ **type**；
+ *  - 混合 `import { f, type A }` / 默认导入 / 命名空间导入 / 再导出值 ⇒ **runtime**（fail-closed）；
+ *  - 副作用 `import 'x'` / 动态 `import('x')` / `require('x')` ⇒ **runtime**；
+ *  - 实现要点：语句头从**最近的 `import`/`export` 关键字**起算（不能用 `from` 行回退 —— 多行
+ *    `import type {\n…\n} from` 会丢 `type`，arch 第一版正是踩这里把 `conflict-diff.ts` 误判成 runtime）。
+ *
+ * 三、白名单语义
+ *  - `assembly`（`scripts/layer-boundaries.json`）= **文件模式**白名单：允许当前不存在的模式
+ *    （`ports/**` 是 P1 才建的目录）⇒ 「命中集 ⊆ assembly」，**不要求每条模式都有命中**；
+ *  - `legacy` = 存量条目 `(file, specifier, kind)`：**只减不增**，每条必须当前命中（失效即红）；
+ *  - `kind = type` 登记但不判红；AC 只引用 `runtime` 分项。
+ *
+ * 四、六道校验（任一 FAIL ⇒ exit 1）
+ *  1. 新增越界：assembly 之外的运行时引用（既不在 assembly、也不在 legacy）即红；
+ *  2. 失效即红：legacy 条目在当前代码已无命中（或 kind 已变）⇒ 红，须删/改条目；
+ *  3. 条目数对比 `git show HEAD:scripts/layer-boundaries.json`（**不信文件内自报数字**），
+ *     legacy 的 runtime / type / 总数只许减；HEAD 无该文件（基线首建）⇒ 跳过并显式说明；
+ *  4. 同一 `(file, specifier)` 不得同时出现在 `assembly` 与 `legacy`；
+ *  5. `components/**` 不得 import `assembly` 清单中的文件（防门面退化成第二个装配入口）；
+ *  6. 扫到 0 个源文件 ⇒ 判失败（防根路径写错恒绿，同 `guard:gate-pathspec` 教训）。
+ *
+ * 五、额外面（不走白名单，零容忍）
+ *  - `packages/presentation` / `packages/presentation-identity`：禁引 `@nao-todo/infrastructure`（类型与值都算）；
+ *  - `packages/domain-*`：禁引 `@nao-todo/infrastructure` / `@nao-todo/presentation`（含子路径，类型与值都算 · AC5）；
+ *  - ⛔ `packages/presentation-react` 与 `apps/mobile` **不在本守卫面**（移动端红线：其
+ *    `@nao-todo/infrastructure/src/*` 深路径为既有决策，由 `guard:mobile-imports` 单独守护，
+ *    改动需用户授权）。
+ *
+ * 用法：`pnpm run guard:layer-boundaries`（CI `check` 作业同权）；退出码 0 通过 / 1 违规 / 2 用法错误。
+ */
+import { execFileSync } from 'node:child_process'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, posix, resolve } from 'node:path'
+import process from 'node:process'
+import { fileURLToPath } from 'node:url'
+
+/** 仓库根（本文件位于 `<root>/scripts/`） */
+export const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
+
+/** 扫描根（写死；golden 计数只来自这两个根） */
+export const SCAN_ROOTS = ['apps/web/src', 'apps/desktop/src/renderer/src']
+/** 根 → 端标签（输出分项用） */
+export const ROOT_LABELS = [
+    { root: 'apps/web/src', label: 'web' },
+    { root: 'apps/desktop/src/renderer/src', label: 'desktop' }
+]
+/** 额外面（零容忍，不走白名单） */
+export const ZERO_TOLERANCE_ROOTS = ['packages/presentation', 'packages/presentation-identity']
+/** 领域层前缀 + 其禁用说明符（类型与值都算 · AC5） */
+export const DOMAIN_PREFIX = 'packages/domain-'
+export const DOMAIN_FORBIDDEN = ['@nao-todo/infrastructure', '@nao-todo/presentation']
+/** 移动端红线面（⛔ 本守卫不覆盖，见头注释第五节） */
+export const MOBILE_REDLINE_ROOTS = ['packages/presentation-react', 'apps/mobile']
+
+export const SOURCE_EXTS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.vue']
+const IGNORE_DIRS = new Set([
+    'node_modules',
+    'dist',
+    'out',
+    'build',
+    'coverage',
+    '.git',
+    '.vite-hooks'
+])
+/** *.d.ts 当前不计（写死；改口径 = 改基线） */
+export const DTS_INCLUDED = 0
+export const FORBIDDEN_PREFIX = '@nao-todo/infrastructure'
+export const CONFIG_PATH = 'scripts/layer-boundaries.json'
+
+/**
+ * 剥离注释（保留字符串字面量），避免注释里的示例路径造成误报
+ * @description 与 `guard-mobile-imports.mjs` 同一手法（先例 `t675`）。
+ * @param {string} src
+ * @returns {string}
+ */
+export const stripComments = (src) => {
+    let out = ''
+    let i = 0
+    const n = src.length
+    while (i < n) {
+        const c = src[i]
+        if (c === '"' || c === "'" || c === '`') {
+            const quote = c
+            out += c
+            i += 1
+            while (i < n) {
+                if (src[i] === '\\') {
+                    out += src.slice(i, i + 2)
+                    i += 2
+                    continue
+                }
+                out += src[i]
+                if (src[i] === quote) {
+                    i += 1
+                    break
+                }
+                i += 1
+            }
+            continue
+        }
+        if (c === '/' && src[i + 1] === '/') {
+            const nl = src.indexOf('\n', i)
+            i = nl === -1 ? n : nl
+            continue
+        }
+        if (c === '/' && src[i + 1] === '*') {
+            const end = src.indexOf('*/', i + 2)
+            i = end === -1 ? n : end + 2
+            continue
+        }
+        out += c
+        i += 1
+    }
+    return out
+}
+
+const IMPORT_KEYWORD_RE = /\b(import|export)\b/g
+const FROM_RE = /\bfrom\s*(['"])([^'"]+)\1/g
+const SIDE_EFFECT_RE = /\bimport\s*(['"])([^'"]+)\1/g
+const DYNAMIC_IMPORT_RE = /\bimport\s*\(\s*(['"])([^'"]+)\1\s*\)/g
+const REQUIRE_RE = /\brequire\s*\(\s*(['"])([^'"]+)\1\s*\)/g
+
+/**
+ * 分类一条 import/export 语句的**头部**（`import`/`export` 关键字 → `from` 之前）
+ * @description 5 类判定见头注释第二节；⚠️ 头部必须从语句关键字起算（多行 `import type {` 保留 `type`）。
+ * @param {string} head 例如 `import type {\n A,\n B\n} ` / `import { f, type A } ` / `export type { A } `
+ * @returns {'type' | 'runtime'}
+ */
+export const classifyStatementHead = (head) => {
+    const collapsed = head.replace(/\s+/g, ' ').trim()
+    if (/^export\s+type\b/.test(collapsed)) return 'type'
+    if (/^import\s+type\b/.test(collapsed)) return 'type'
+    const named = /\{([\s\S]*)\}\s*$/.exec(collapsed)
+    if (named) {
+        const items = named[1]
+            .split(',')
+            .map((item) => item.trim())
+            .filter((item) => item.length > 0)
+        if (items.length > 0 && items.every((item) => /^type[\s]/.test(item))) return 'type'
+    }
+    // 默认导入 / 命名空间导入 / 再导出值 / 混合命名（fail-closed）
+    return 'runtime'
+}
+
+/**
+ * 收集一个源文件里的**全部**模块说明符与分类
+ * @param {string} source 已剥注释的源码
+ * @returns {{ specifier: string, kind: 'type' | 'runtime', line: number }[]}
+ */
+export const collectModuleUsages = (source) => {
+    /** @type {{ specifier: string, kind: 'type' | 'runtime', line: number }[]} */
+    const usages = []
+    const lineOf = (index) => source.slice(0, index).split('\n').length
+    for (const match of source.matchAll(FROM_RE)) {
+        // 语句头 = 最近的 import/export 关键字起算（⛔ 不能用 `from` 行回退：多行 import type 会丢 type）
+        let start = 0
+        for (const keyword of source.slice(0, match.index).matchAll(IMPORT_KEYWORD_RE)) {
+            start = /** @type {RegExpMatchArray} */ (keyword).index ?? 0
+        }
+        usages.push({
+            specifier: match[2],
+            kind: classifyStatementHead(source.slice(start, match.index)),
+            line: lineOf(start)
+        })
+    }
+    for (const re of [SIDE_EFFECT_RE, DYNAMIC_IMPORT_RE, REQUIRE_RE]) {
+        for (const match of source.matchAll(re)) {
+            usages.push({ specifier: match[2], kind: 'runtime', line: lineOf(match.index ?? 0) })
+        }
+    }
+    return usages
+}
+
+/**
+ * 文件是否命中 assembly 模式（`dir/**` 为前缀匹配，其余为精确匹配）
+ * @param {string} file 仓库相对路径
+ * @param {{ file: string }[]} patterns
+ */
+export const isAssemblyFile = (file, patterns) =>
+    patterns.some((pattern) =>
+        pattern.file.endsWith('/**')
+            ? file.startsWith(pattern.file.slice(0, -2))
+            : file === pattern.file
+    )
+
+/** 端标签（`apps/web/src/**` → web） */
+const labelOf = (file) =>
+    file.startsWith('apps/web/src/')
+        ? 'web'
+        : file.startsWith('apps/desktop/src/renderer/src/')
+          ? 'desktop'
+          : 'other'
+
+/**
+ * 递归收集源文件（仓库相对路径）
+ * @param {string} root 仓库根
+ * @param {string} rel 仓库相对扫描根
+ */
+const walkSources = (root, rel) => {
+    /** @type {string[]} */
+    const files = []
+    const visit = (dirAbs, dirRel) => {
+        for (const entry of readdirSync(dirAbs)) {
+            if (IGNORE_DIRS.has(entry)) continue
+            const abs = join(dirAbs, entry)
+            const childRel = `${dirRel}/${entry}`
+            if (statSync(abs).isDirectory()) {
+                if (entry === '__tests__') continue
+                visit(abs, childRel)
+                continue
+            }
+            if (!SOURCE_EXTS.some((ext) => entry.endsWith(ext))) continue
+            if (entry.endsWith('.test.ts') || entry.endsWith('.d.ts')) continue
+            files.push(childRel)
+        }
+    }
+    const abs = join(root, rel)
+    if (!existsSync(abs)) return files
+    visit(abs, rel)
+    return files
+}
+
+/**
+ * 解析一条 import 说明符到仓库相对路径候选（用于「components 不得引 assembly」校验）
+ * @param {string} fromFile 仓库相对路径
+ * @param {string} specifier
+ * @returns {string[]} 候选路径（含补全的扩展名与 /index）
+ */
+export const resolveSpecifierCandidates = (fromFile, specifier) => {
+    /** @type {string[]} */
+    const bases = []
+    if (specifier.startsWith('@/')) {
+        const aliasRoot = fromFile.startsWith('apps/desktop/src/renderer/src/')
+            ? 'apps/desktop/src/renderer/src'
+            : 'apps/web/src'
+        bases.push(posix.normalize(`${aliasRoot}/${specifier.slice(2)}`))
+    } else if (specifier.startsWith('./') || specifier.startsWith('../')) {
+        bases.push(posix.normalize(`${posix.dirname(fromFile)}/${specifier}`))
+    } else {
+        return []
+    }
+    /** @type {string[]} */
+    const candidates = []
+    for (const base of bases) {
+        candidates.push(base)
+        for (const ext of SOURCE_EXTS) candidates.push(`${base}${ext}`)
+        for (const ext of SOURCE_EXTS) candidates.push(`${base}/index${ext}`)
+    }
+    return candidates
+}
+
+/**
+ * 读 HEAD 版本的基线（用于「条目数只许减」，⛔ 不信文件内自报数字）
+ * @param {string} root
+ * @param {string} configPath
+ * @returns {object | null} 解析失败 / HEAD 无该文件 ⇒ null
+ */
+export const readHeadBaseline = (root, configPath) => {
+    try {
+        const raw = execFileSync('git', ['show', `HEAD:${configPath}`], {
+            cwd: root,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'ignore']
+        })
+        return JSON.parse(raw)
+    } catch {
+        return null
+    }
+}
+
+/**
+ * 执行全部校验（纯函数式：根与基线可注入，便于夹具自测）
+ * @param {{
+ *   root?: string,
+ *   configPath?: string,
+ *   headConfig?: object | null
+ * }} [options]
+ * @returns {{
+ *   ok: boolean,
+ *   violations: string[],
+ *   notes: string[],
+ *   summary: {
+ *     files: number,
+ *     assembly: { total: number, web: number, desktop: number },
+ *     type: { total: number, web: number, desktop: number },
+ *     runtime: { total: number, web: number, desktop: number },
+ *     runtimeList: { file: string, line: number, specifier: string }[]
+ *   }
+ * }}
+ */
+export const runLayerBoundaries = (options = {}) => {
+    const root = options.root ?? ROOT
+    const configPath = options.configPath ?? CONFIG_PATH
+    const configFile = join(root, configPath)
+    /** @type {string[]} */
+    const violations = []
+    /** @type {string[]} */
+    const notes = []
+
+    if (!existsSync(configFile)) {
+        return {
+            ok: false,
+            violations: [`基线文件不存在：${configPath}（守卫拒绝空转）`],
+            notes,
+            summary: {
+                files: 0,
+                assembly: { total: 0, web: 0, desktop: 0 },
+                type: { total: 0, web: 0, desktop: 0 },
+                runtime: { total: 0, web: 0, desktop: 0 },
+                runtimeList: []
+            }
+        }
+    }
+    const config = JSON.parse(readFileSync(configFile, 'utf8'))
+    const patterns = config?.assembly?.patterns ?? []
+    const legacyEntries = config?.legacy?.entries ?? []
+    const headConfig = options.headConfig ?? readHeadBaseline(root, configPath)
+
+    // —— 扫描 apps 两个根 ——
+    /** @type {Map<string, { kind: 'type' | 'runtime', usages: {specifier: string, kind: 'type'|'runtime', line: number}[] }>} */
+    const hits = new Map()
+    let scanned = 0
+    for (const rel of SCAN_ROOTS) {
+        const files = walkSources(root, rel)
+        if (!existsSync(join(root, rel))) {
+            violations.push(`${rel}: 扫描根不存在（守卫会空转，拒绝）`)
+            continue
+        }
+        for (const file of files) {
+            scanned += 1
+            const source = stripComments(readFileSync(join(root, file), 'utf8'))
+            const usages = collectModuleUsages(source).filter((usage) =>
+                usage.specifier.startsWith(FORBIDDEN_PREFIX)
+            )
+            if (usages.length === 0) continue
+            const kind = usages.some((usage) => usage.kind === 'runtime') ? 'runtime' : 'type'
+            hits.set(file, { kind, usages })
+        }
+    }
+    // 校验 6：扫到 0 个源文件 ⇒ 判失败（根路径写错/扫描面为空）
+    if (scanned === 0) violations.push('扫描到 0 个源文件（守卫会空转，拒绝）')
+
+    // —— 分类：assembly / legacy / 越界 ——
+    const assemblyFiles = [...hits.keys()].filter((file) => isAssemblyFile(file, patterns))
+    const legacyByFile = new Map(legacyEntries.map((entry) => [entry.file, entry]))
+    /** @type {{file: string, line: number, specifier: string}[]} */
+    const runtimeList = []
+    const counts = {
+        // golden 口径的 `files` = **有命中的文件数**（assembly + type + runtime）；扫描面另报
+        files: hits.size,
+        scanned,
+        assembly: { total: assemblyFiles.length, web: 0, desktop: 0 },
+        type: { total: 0, web: 0, desktop: 0 },
+        runtime: { total: 0, web: 0, desktop: 0 }
+    }
+    for (const file of assemblyFiles) {
+        const label = labelOf(file)
+        if (label === 'web' || label === 'desktop') counts.assembly[label] += 1
+    }
+    for (const [file, hit] of [...hits.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+        const label = labelOf(file)
+        const isAssembly = isAssemblyFile(file, patterns)
+        const entry = legacyByFile.get(file)
+        if (isAssembly) {
+            // 校验 4：同一 (file, specifier) 不得同时在 assembly 与 legacy
+            if (entry) {
+                violations.push(`重复登记：${file} 同时在 assembly 模式与 legacy 条目里`)
+            }
+            continue
+        }
+        if (!entry) {
+            // 校验 1：新增越界
+            violations.push(
+                `新增越界：${file}:${hit.usages[0]?.line ?? 1} 引用了 ${FORBIDDEN_PREFIX}` +
+                    `（${hit.kind}，不在 assembly 也不在 legacy）`
+            )
+            continue
+        }
+        if (entry.kind !== hit.kind) {
+            // 校验 2：kind 已变 ⇒ 基线失真，必须更新条目
+            violations.push(
+                `失效条目：${file} 登记为 ${entry.kind}，实际已是 ${hit.kind}（须更新/删除条目）`
+            )
+            continue
+        }
+        if (entry.kind === 'type') {
+            counts.type.total += 1
+            if (label === 'web' || label === 'desktop') counts.type[label] += 1
+            continue
+        }
+        // legacy runtime 命中：计入基线（不判红），逐文件进明细
+        const line = hit.usages.find((usage) => usage.kind === 'runtime')?.line ?? 1
+        const specifier =
+            hit.usages.find((usage) => usage.kind === 'runtime')?.specifier ?? FORBIDDEN_PREFIX
+        counts.runtime.total += 1
+        if (label === 'web' || label === 'desktop') counts.runtime[label] += 1
+        runtimeList.push({ file, line, specifier })
+    }
+
+    // —— 校验 2（反向）：legacy 条目必须有当前命中 ——
+    for (const entry of legacyEntries) {
+        const hit = hits.get(entry.file)
+        if (!hit) {
+            violations.push(
+                `失效条目：${entry.file} 已无 ${FORBIDDEN_PREFIX} 引用（命中已消失），须删除该条目`
+            )
+            continue
+        }
+        if (isAssemblyFile(entry.file, patterns)) {
+            violations.push(`重复登记：${entry.file} 既在 legacy 又命中 assembly 模式`)
+            continue
+        }
+        if (!entry.specifier?.startsWith(FORBIDDEN_PREFIX)) {
+            violations.push(`条目口径不符：${entry.file} 的 specifier 必须以 ${FORBIDDEN_PREFIX} 开头`)
+        }
+    }
+
+    // —— 校验 3：与 HEAD 基线比条目数（只许减） ——
+    const countOf = (cfg) => {
+        const entries = cfg?.legacy?.entries ?? []
+        return {
+            runtime: entries.filter((entry) => entry.kind === 'runtime').length,
+            type: entries.filter((entry) => entry.kind === 'type').length,
+            total: entries.length
+        }
+    }
+    if (!headConfig) {
+        notes.push(
+            `HEAD 无 ${configPath}（基线首建）⇒ 跳过跨提交条目数比对；本次冻结为 runtime ${counts.runtime.total} / type ${counts.type.total}`
+        )
+    } else {
+        const head = countOf(headConfig)
+        if (counts.runtime.total > head.runtime) {
+            violations.push(
+                `条目数增加（runtime）：HEAD ${head.runtime} → 当前 ${counts.runtime.total}（只许减）`
+            )
+        }
+        if (counts.type.total > head.type) {
+            violations.push(
+                `条目数增加（type）：HEAD ${head.type} → 当前 ${counts.type.total}（只许减）`
+            )
+        }
+        if (legacyEntries.length > head.total) {
+            violations.push(
+                `条目数增加（total）：HEAD ${head.total} → 当前 ${legacyEntries.length}（只许减）`
+            )
+        }
+    }
+
+    // —— 校验 5：components/** 不得 import assembly 清单中的文件 ——
+    const assemblyConcrete = new Set([
+        ...assemblyFiles,
+        ...patterns.filter((pattern) => !pattern.file.endsWith('/**')).map((pattern) => pattern.file)
+    ])
+    for (const rel of SCAN_ROOTS) {
+        for (const file of walkSources(root, rel)) {
+            if (!file.includes('/components/')) continue
+            const source = stripComments(readFileSync(join(root, file), 'utf8'))
+            for (const usage of collectModuleUsages(source)) {
+                if (usage.specifier.startsWith('@nao-todo/')) continue
+                const target = resolveSpecifierCandidates(file, usage.specifier).find(
+                    (candidate) =>
+                        assemblyConcrete.has(candidate) ||
+                        isAssemblyFile(
+                            candidate,
+                            patterns.filter((pattern) => pattern.file.endsWith('/**'))
+                        )
+                )
+                if (target) {
+                    violations.push(
+                        `components 引用装配：${file}:${usage.line} → '${usage.specifier}'（解析为 ${target}）`
+                    )
+                }
+            }
+        }
+    }
+
+    // —— 额外面：presentation* / domain-* 零容忍（类型与值都算） ——
+    for (const rel of ZERO_TOLERANCE_ROOTS) {
+        if (!existsSync(join(root, rel))) continue
+        for (const file of walkSources(root, rel)) {
+            const source = stripComments(readFileSync(join(root, file), 'utf8'))
+            for (const usage of collectModuleUsages(source)) {
+                if (!usage.specifier.startsWith(FORBIDDEN_PREFIX)) continue
+                violations.push(
+                    `${rel} 禁引 ${FORBIDDEN_PREFIX}：${file}:${usage.line} → '${usage.specifier}'`
+                )
+            }
+        }
+    }
+    const packagesDir = join(root, 'packages')
+    const domainRoots = readdirSync(packagesDir)
+        .filter((entry) => entry.startsWith('domain-'))
+        .map((entry) => `packages/${entry}`)
+    for (const rel of domainRoots) {
+        for (const file of walkSources(root, rel)) {
+            const source = stripComments(readFileSync(join(root, file), 'utf8'))
+            for (const usage of collectModuleUsages(source)) {
+                if (!DOMAIN_FORBIDDEN.some((prefix) => usage.specifier.startsWith(prefix))) continue
+                violations.push(
+                    `领域层禁引：${file}:${usage.line} → '${usage.specifier}'（AC5：类型与值均为 0）`
+                )
+            }
+        }
+    }
+
+    return {
+        ok: violations.length === 0,
+        violations,
+        notes,
+        summary: { ...counts, runtimeList }
+    }
+}
+
+/** 人类可读报告（分项 + 逐文件清单，⛔ 不只吐总数） */
+export const formatReport = (result) => {
+    const { summary } = result
+    const lines = [
+        `[guard:layer-boundaries] files ${summary.files}（扫描 ${summary.scanned}）· assembly ${summary.assembly.total}` +
+            `（web ${summary.assembly.web} / desktop ${summary.assembly.desktop}）· ` +
+            `type ${summary.type.total}（web ${summary.type.web} / desktop ${summary.type.desktop}）· ` +
+            `runtime ${summary.runtime.total}（web ${summary.runtime.web} / desktop ${summary.runtime.desktop}）`,
+        `[guard:layer-boundaries] runtime 明细（${summary.runtime.total} 条，AC 只引用本分项）：`
+    ]
+    for (const item of summary.runtimeList) {
+        lines.push(`  - ${item.file}:${item.line}  ${item.specifier}`)
+    }
+    for (const note of result.notes) lines.push(`[guard:layer-boundaries] 说明：${note}`)
+    if (!result.ok) {
+        lines.push('[guard:layer-boundaries] FAIL：')
+        for (const violation of result.violations) lines.push(`  - ${violation}`)
+    }
+    return lines.join('\n')
+}
+
+const main = () => {
+    const result = runLayerBoundaries()
+    const report = formatReport(result)
+    if (result.ok) {
+        console.log(report)
+        console.log('[guard:layer-boundaries] OK - 边界口径与基线一致（legacy 只减不增）')
+        return
+    }
+    console.error(report)
+    process.exit(1)
+}
+
+if (process.argv[1] && process.argv[1].endsWith('guard-layer-boundaries.mjs')) main()
