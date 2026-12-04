@@ -1,4 +1,4 @@
-import type { GetTasksOptions, TaskColumnOptions } from '@nao-todo/shared/constants/task'
+import type { GetTasksOptions, TaskColumnOptions } from '@nao-todo/kernel'
 import type { ViewObjectBase } from '@nao-todo/shared/types'
 import type { TagViewObject } from './tag'
 

@@ -1,4 +1,4 @@
-import type { Go } from '../types'
+import type { Go } from './golang'
 
 export class JsonStringValueObject {
     // JSON 对象
@@ -27,10 +27,7 @@ export class JsonStringValueObject {
      */
     static CreateByJsonString(jstring: string): JsonStringValueObject {
         const vo = new JsonStringValueObject()
-        const [res, error] = vo.marshall(jstring)
-        if (error !== null) {
-            console.error(error)
-        }
+        const [res] = vo.marshall(jstring)
         vo.value = res ?? {}
         return vo
     }
@@ -74,8 +71,7 @@ export class JsonStringValueObject {
             }
             // 正常返回
             return [parsed, null]
-        } catch (err) {
-            console.error('[JsonParser]', err)
+        } catch {
             return [{}, '[JsonParser] JSON parse failed.']
         }
     }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TaskColumnOptions } from '@nao-todo/shared'
+import type { TaskColumnOptions } from '@nao-todo/kernel'
 import { InnerDropdown, InnerDropdownOption } from '@nao-todo/shared/components/inner-dropdown'
 import { type InnerDropdownOptionVO } from '@nao-todo/shared/components/inner-dropdown'
 import { computed } from 'vue'

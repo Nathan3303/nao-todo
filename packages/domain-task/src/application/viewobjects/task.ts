@@ -1,4 +1,5 @@
-import type { NullableDateString, NullableString, ViewObjectBase } from '@nao-todo/shared/types'
+import type { NullableDateString, NullableString } from '@nao-todo/kernel'
+import type { ViewObjectBase } from '@nao-todo/shared/types'
 
 // --- Task ---
 

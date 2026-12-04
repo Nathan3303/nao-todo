@@ -1,4 +1,4 @@
-import { GoError } from '@nao-todo/shared/types'
+import type { GoError } from '@nao-todo/kernel'
 import { unwrapError } from '@nao-todo/shared/utils/user-facing-go-error'
 import { NueMessage } from 'nue-ui'
 import { nextTick, ref, watch } from 'vue'

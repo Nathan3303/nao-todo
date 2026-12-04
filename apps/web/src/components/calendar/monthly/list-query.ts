@@ -1,4 +1,4 @@
-import type { GetTasksOptions } from '@nao-todo/shared'
+import type { GetTasksOptions } from '@nao-todo/kernel'
 
 /**
  * 日历任务列表查询构造（纯函数）

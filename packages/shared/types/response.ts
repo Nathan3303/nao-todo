@@ -1,5 +1,5 @@
 // Backend api response type
-import type { Pagination } from './pagination'
+import type { Pagination } from '@nao-todo/kernel'
 
 // Backend api response type
 export type ResponseData<V = unknown> = {

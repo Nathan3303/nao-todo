@@ -1,4 +1,4 @@
-import type { TaskColumnOptions } from '@nao-todo/shared'
+import type { TaskColumnOptions } from '@nao-todo/kernel'
 import type { TaskProjectViewObject, TaskViewObject } from '@nao-todo/domain-task'
 
 export type ViewAdapterNoTaskError = {

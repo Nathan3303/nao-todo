@@ -1,0 +1,13 @@
+{
+    "name": "@nao-todo/kernel",
+    "version": "0.1.0",
+    "author": "Nathan Lee",
+    "license": "MIT",
+    "type": "module",
+    "main": "src/index.ts",
+    "private": true,
+    "files": [
+        "src/**/*"
+    ],
+    "dependencies": {}
+}

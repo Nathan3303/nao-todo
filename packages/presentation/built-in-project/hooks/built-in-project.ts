@@ -1,5 +1,5 @@
 import { useMapperStoreBase, useStoreBase } from '@nao-todo/shared/hooks'
-import { type GetTasksOptions, type TaskColumnOptions } from '@nao-todo/shared/constants'
+import type { GetTasksOptions, TaskColumnOptions } from '@nao-todo/kernel'
 import type {
     BuiltInProjectPreferenceViewObject,
     BuiltInProjectViewObject

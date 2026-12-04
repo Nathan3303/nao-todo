@@ -1,7 +1,7 @@
 import type { TaskUseCase, TaskViewObject } from '@nao-todo/domain-task'
 import { prioritySNMap, TASK_PRIORITIES } from '@nao-todo/domain-task'
-import type { GetTasksOptions, GetTasksSortOptions } from '@nao-todo/shared/constants'
-import type { Pagination } from '@nao-todo/shared/types/pagination'
+import type { GetTasksOptions, GetTasksSortOptions } from '@nao-todo/kernel'
+import type { Pagination } from '@nao-todo/kernel'
 import { vi } from 'vite-plus/test'
 
 /**

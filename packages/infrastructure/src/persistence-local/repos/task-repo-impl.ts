@@ -1,4 +1,4 @@
-import type { Pagination } from '@nao-todo/shared/types/pagination'
+import type { Pagination } from '@nao-todo/kernel'
 import {
     CreateTaskValueObject,
     prioritySNMap,
@@ -9,7 +9,7 @@ import {
     UpdateTaskValueObject
 } from '@nao-todo/domain-task'
 import type { TaskUpdateOrigin } from '@nao-todo/domain-task'
-import type { GoAsync } from '@nao-todo/shared'
+import type { GoAsync } from '@nao-todo/kernel'
 import type { Collection } from 'dexie'
 import dayjs from 'dayjs'
 import {

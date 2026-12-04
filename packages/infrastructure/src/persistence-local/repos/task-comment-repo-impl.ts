@@ -4,7 +4,7 @@ import {
     TaskCommentRepository,
     UpdateTaskCommentValueObject
 } from '@nao-todo/domain-task'
-import type { GoAsync } from '@nao-todo/shared'
+import type { GoAsync } from '@nao-todo/kernel'
 import { taskCommentEntityToRecord, taskCommentRecordToEntity } from '../converters/task'
 import { isNotDeleted } from '../utils'
 import type { NaoTodoLocalDatabase } from '../db/local-database'

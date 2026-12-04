@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test'
 import * as classification from '../error-classification'
 import { isCredentialError, isNetworkError } from '../error-classification'
-import type { GoError } from '@nao-todo/shared/types/golang'
+import type { GoError } from '@nao-todo/kernel'
 
 /**
  * T589 红基线 —— 凭证失效口径收口（AC1 单一判据 / AC2 网络·业务不登出）

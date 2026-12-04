@@ -1,5 +1,5 @@
 import { QueryOptionsValueObject } from '@nao-todo/shared/valueobjects/query-options'
-import type { GoAsync, Pagination } from '@nao-todo/shared/types'
+import type { GoAsync, Pagination } from '@nao-todo/kernel'
 import { PomodoroEntity, PomodoroRecordEntity } from '../entities'
 import type { PomodoroRecordRepository, PomodoroRepository } from '../repositories'
 import type { GetPomodoroRecordsOptions } from '../types'

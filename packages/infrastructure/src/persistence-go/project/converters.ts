@@ -14,8 +14,8 @@ import type {
     UpdateProjectReq,
     CreateProjectReq
 } from '../models'
-import { defaultColumns } from '@nao-todo/shared/constants/task'
-import { JsonStringValueObject } from '@nao-todo/shared/valueobjects/json-string'
+import { defaultColumns } from '@nao-todo/kernel'
+import { JsonStringValueObject } from '@nao-todo/kernel'
 import dayjs from 'dayjs'
 
 // --- Project ---

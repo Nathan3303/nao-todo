@@ -1,4 +1,4 @@
-import type { GoAsync } from '@nao-todo/shared/types'
+import type { GoAsync } from '@nao-todo/kernel'
 import { PomodoroRepository } from '@nao-todo/domain-pomodoro'
 import { PomodoroDomain } from '@nao-todo/domain-pomodoro'
 import type {

@@ -24,6 +24,7 @@
         "guard:mobile-imports": "node scripts/guard-mobile-imports.mjs",
         "guard:test-location": "node scripts/guard-test-location.mjs",
         "guard:layer-boundaries": "node scripts/guard-layer-boundaries.mjs",
+        "guard:kernel": "node scripts/guard-kernel.mjs",
         "guard:contrast": "node scripts/contrast-audit.mjs",
         "guard:dist-comments": "node scripts/guard-dist-comments.mjs",
         "guard:commit-scope": "node scripts/guard-commit-scope.mjs",

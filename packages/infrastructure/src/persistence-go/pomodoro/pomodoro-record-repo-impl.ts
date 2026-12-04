@@ -1,11 +1,12 @@
-import type { Pagination } from '@nao-todo/shared/types/pagination'
+import type { Pagination } from '@nao-todo/kernel'
 import {
     createPomodoroRecordRes2Entity,
     createPomodoroRecordValueObjectToReq,
     listPomodoroRecordRes2Entities,
     pomodoroRecordRes2Entity
 } from './converters'
-import type { Requester, GoAsync } from '@nao-todo/shared'
+import type { GoAsync } from '@nao-todo/kernel'
+import type { Requester } from '@nao-todo/shared'
 import type {
     CreatePomodoroRecordRes,
     ListPomodoroRecordRes,

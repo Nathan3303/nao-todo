@@ -5,7 +5,7 @@ import { KANBAN_GROUP_BY_NAMES, normalizeKanbanPriority } from './constants'
 import { KANBAN_COLUMN_PAGING_KEY, useKanbanColumnPaging } from './use-kanban-column-paging'
 import type { TaskKanbanProps, TaskKanbanEmits, TaskKanbanContext } from './types'
 import type { TaskViewObject } from '@nao-todo/domain-task'
-import { type TaskColumnOptions, type GetTasksSortOptions } from '@nao-todo/shared/constants'
+import type { TaskColumnOptions, GetTasksSortOptions } from '@nao-todo/kernel'
 import { useMinuteTask } from '@nao-todo/shared/hooks'
 import { notifyTaskError } from '../../utils/error-message'
 

@@ -1,9 +1,5 @@
-import type {
-    DialogManager,
-    GetTasksOptions,
-    Subscriber,
-    TaskColumnOptions
-} from '@nao-todo/shared'
+import type { GetTasksOptions, TaskColumnOptions } from '@nao-todo/kernel'
+import type { DialogManager, Subscriber } from '@nao-todo/shared'
 import type { TaskTagViewObject } from '@nao-todo/domain-task'
 import type { TaskUseCase } from '@nao-todo/domain-task'
 import type { ViewAdapterPropsBase } from '../../view-adapters/types'

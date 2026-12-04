@@ -1,6 +1,6 @@
 import type { ComputedRef, Ref } from 'vue'
 import type { TaskViewObject, TaskTagViewObject } from '@nao-todo/domain-task'
-import type { GetTasksOptions, GetTasksSortOptions, TaskColumnOptions } from '@nao-todo/shared'
+import type { GetTasksOptions, GetTasksSortOptions, TaskColumnOptions } from '@nao-todo/kernel'
 
 export type TableColumnConfig = {
     key: keyof TaskColumnOptions

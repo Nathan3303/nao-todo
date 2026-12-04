@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { computed, nextTick, ref } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
-import { defaultColumns } from '@nao-todo/shared/constants'
+import { defaultColumns } from '@nao-todo/kernel'
 import { t } from '@nao-todo/shared/locales'
 import { nueUI } from '@/nue-ui-register'
 import {

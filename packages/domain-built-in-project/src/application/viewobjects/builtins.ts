@@ -1,5 +1,5 @@
-import type { NullableDateString } from '@nao-todo/shared/types'
-import type { GetTasksOptions, TaskColumnOptions } from '@nao-todo/shared/constants/task'
+import type { NullableDateString } from '@nao-todo/kernel'
+import type { GetTasksOptions, TaskColumnOptions } from '@nao-todo/kernel'
 
 export type BuiltInProjectCreateTaskOptions = {
     startAt?: NullableDateString

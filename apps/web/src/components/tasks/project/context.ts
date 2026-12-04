@@ -7,7 +7,8 @@ import type { TaskViewObject, TaskUseCase } from '@nao-todo/domain-task'
 import type { TagViewObject } from '@nao-todo/domain-tag'
 import type { UserViewObject } from '@nao-todo/domain-identity'
 import type { ProjectHandler } from '@nao-todo/presentation/project'
-import type { DialogManager, Subscriber, TaskColumnOptions } from '@nao-todo/shared'
+import type { TaskColumnOptions } from '@nao-todo/kernel'
+import type { DialogManager, Subscriber } from '@nao-todo/shared'
 import type { ComputedRef, InjectionKey } from 'vue'
 
 // 项目视图上下文类型

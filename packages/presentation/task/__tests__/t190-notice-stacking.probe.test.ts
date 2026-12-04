@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { NueMessage } from 'nue-ui'
 import { t } from '@nao-todo/shared/locales'
-import type { GoError } from '@nao-todo/shared/types'
+import type { GoError } from '@nao-todo/kernel'
 import type { TaskUseCase } from '@nao-todo/domain-task'
 import type { ProjectUseCase } from '@nao-todo/domain-project'
 import {

@@ -1,5 +1,5 @@
 import { t } from '../locales/i18n'
-import type { GoError } from '../types'
+import type { GoError } from '@nao-todo/kernel'
 import { unwrapError as unwrapErrorRaw } from './unwrap-go-error'
 
 /**

@@ -1,4 +1,4 @@
-import type { Go } from '../../types'
+import type { Go } from '@nao-todo/kernel'
 
 export type CommentRowPayload = {
     id: string

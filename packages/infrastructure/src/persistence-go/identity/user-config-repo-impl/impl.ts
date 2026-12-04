@@ -1,5 +1,6 @@
 import { UserConfigEntity, UserConfigRepository } from '@nao-todo/domain-identity'
-import type { Requester, GoAsync } from '@nao-todo/shared'
+import type { GoAsync } from '@nao-todo/kernel'
+import type { Requester } from '@nao-todo/shared'
 import { authHeaders } from '../../utils'
 import { ResponseData, UserConfigRes } from '../../models'
 import { getUserConfigRes2Entity, updateUserConfigValueObject2Req } from './converters'

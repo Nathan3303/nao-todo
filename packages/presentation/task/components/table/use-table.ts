@@ -7,7 +7,7 @@ import type {
     TaskTableProps
 } from './types'
 import type { TaskViewObject } from '@nao-todo/domain-task'
-import { type GetTasksSortOptions, type TaskColumnOptions } from '@nao-todo/shared/constants'
+import type { GetTasksSortOptions, TaskColumnOptions } from '@nao-todo/kernel'
 import { isTaskExpired } from '@nao-todo/shared/utils/date-checker'
 import { useMinuteTask } from '@nao-todo/shared/hooks'
 import useMultiSelect from './use-multi-select'

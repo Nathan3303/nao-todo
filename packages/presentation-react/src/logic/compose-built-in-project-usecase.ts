@@ -4,7 +4,7 @@ import type {
     BuiltInProjectPreferenceEntity,
     BuiltInProjectRepository
 } from '@nao-todo/domain-built-in-project'
-import type { Go } from '@nao-todo/shared/types'
+import type { Go } from '@nao-todo/kernel'
 import {
     bipRes2bipEntity,
     bippRes2bippVO

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vite-plus/test'
-import type { GetTasksOptions } from '@nao-todo/shared/constants'
+import type { GetTasksOptions } from '@nao-todo/kernel'
 import type { TaskUseCase } from '@nao-todo/domain-task'
 import { useTasksLoader } from '../use-task-loader'
 

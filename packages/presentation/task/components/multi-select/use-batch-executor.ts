@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import dayjs from 'dayjs'
 import { t } from '@nao-todo/shared/locales'
-import { type GoError } from '@nao-todo/shared/types'
+import type { GoError } from '@nao-todo/kernel'
 import type { TaskViewObject } from '@nao-todo/domain-task'
 import { translateTaskError } from '../../utils/error-message'
 import { isArchivedReadOnlyError } from '../../archive-gate'

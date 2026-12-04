@@ -3,9 +3,9 @@ import type {
     GetTasksSortOptions,
     Go,
     GoAsync,
-    Subscriber,
     TaskColumnOptions
-} from '@nao-todo/shared'
+} from '@nao-todo/kernel'
+import type { Subscriber } from '@nao-todo/shared'
 import type { BuiltInProjectsStore } from '../stores'
 import type { BuiltInProjectUseCase } from '@nao-todo/domain-built-in-project'
 

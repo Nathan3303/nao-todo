@@ -1,6 +1,6 @@
 import { t } from '@nao-todo/shared/locales'
 import { unwrapError } from '@nao-todo/shared/utils/user-facing-go-error'
-import { type GoAsync } from '@nao-todo/shared/types'
+import type { GoAsync } from '@nao-todo/kernel'
 import { NueMessage } from 'nue-ui'
 import type {
     CreatePomodoroRecordViewObject,

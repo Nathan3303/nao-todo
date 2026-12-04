@@ -54,7 +54,7 @@ jobs:
             - name: Format / lint / type check
               run: pnpm exec vp check
 
-            - name: Guards (domain isolation / gate pathspec / barrel imports / mobile red line / test location / layer boundaries)
+            - name: Guards (domain isolation / gate pathspec / barrel imports / mobile red line / test location / layer boundaries / kernel)
               run: |
                   pnpm run guard:ddd
                   pnpm run guard:gate-pathspec
@@ -62,6 +62,7 @@ jobs:
                   pnpm run guard:mobile-imports
                   pnpm run guard:test-location
                   pnpm run guard:layer-boundaries
+                  pnpm run guard:kernel
 
     # job 2：全仓测试（与 check 并行）
     test:

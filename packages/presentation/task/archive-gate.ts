@@ -1,6 +1,6 @@
 import { t } from '@nao-todo/shared/locales'
 import { unwrapError } from '@nao-todo/shared/utils/user-facing-go-error'
-import type { GoError } from '@nao-todo/shared/types'
+import type { GoError } from '@nao-todo/kernel'
 import { NueMessage } from 'nue-ui'
 import type { WriteMethodMap, WriteReturnShape } from '../offline/write-gate'
 

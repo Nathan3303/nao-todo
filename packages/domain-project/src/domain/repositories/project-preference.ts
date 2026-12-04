@@ -1,4 +1,4 @@
-import type { GoAsync } from '@nao-todo/shared/types'
+import type { GoAsync } from '@nao-todo/kernel'
 import type { ProjectPreferenceEntity } from '../entities/project-preference'
 
 export interface ProjectPreferenceRepository {

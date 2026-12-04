@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vite-plus/test'
-import type { GetTasksOptions } from '@nao-todo/shared/constants/task'
+import type { GetTasksOptions } from '@nao-todo/kernel'
 import { QueryOptionsValueObject } from '@nao-todo/shared/valueobjects/query-options'
 import { defaultBuiltInProjectPreferences } from '../../built-in/project/default'
 import { localDatabase } from '../db/local-database'

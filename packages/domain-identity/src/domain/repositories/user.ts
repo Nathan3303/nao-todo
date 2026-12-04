@@ -1,4 +1,4 @@
-import type { GoAsync } from '@nao-todo/shared/types'
+import type { GoAsync } from '@nao-todo/kernel'
 import type { UserEntity } from '../entities'
 import type { UserSessionValueObject } from '../valueobjects/user-session'
 import type { UpdateUserNicknameValueObject } from '../valueobjects/update-nickname'

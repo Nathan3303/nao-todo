@@ -2,7 +2,7 @@ import { t } from '@nao-todo/shared/locales'
 import { unwrapError } from '@nao-todo/shared/utils/user-facing-go-error'
 import { NueConfirm, NueMessage } from 'nue-ui'
 import type { TaskUseCase } from '@nao-todo/domain-task'
-import type { GoAsync } from '@nao-todo/shared/types'
+import type { GoAsync } from '@nao-todo/kernel'
 import { isArchivedReadOnlyError } from '@nao-todo/presentation/task/archive-gate'
 
 /**

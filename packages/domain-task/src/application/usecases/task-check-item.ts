@@ -1,4 +1,4 @@
-import type { GoAsync } from '@nao-todo/shared/types'
+import type { GoAsync } from '@nao-todo/kernel'
 import { TaskCheckItemRepository } from '../../domain/repositories'
 import { TaskErrorCode } from '../../domain/errors'
 import { UpdateTaskCheckItemValueObject } from '../../domain/valueobjects'

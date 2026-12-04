@@ -1,4 +1,4 @@
-import type { GoAsync, GoError } from '@nao-todo/shared/types'
+import type { GoAsync, GoError } from '@nao-todo/kernel'
 import type { AuthService, AuthSessionValueObject } from '../../../domain'
 import type { AuthStore, SignInViewObject, SignUpViewObject } from '../../viewobjects'
 import {

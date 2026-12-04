@@ -1,4 +1,4 @@
-import type { GoAsync } from '@nao-todo/shared/types'
+import type { GoAsync } from '@nao-todo/kernel'
 import { TaskCommentRepository } from '../../domain/repositories'
 import type {
     CreateTaskCommentViewObject,

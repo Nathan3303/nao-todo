@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
-import type { GoAsync } from '@nao-todo/shared/types'
+import type { GoAsync } from '@nao-todo/kernel'
 import { CreateProjectValueObject } from '@nao-todo/domain-project'
 import { UpdateTaskValueObject } from '@nao-todo/domain-task'
 import { localDatabase } from '../db/local-database'

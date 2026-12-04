@@ -5,7 +5,7 @@ import { t } from '@nao-todo/shared/locales'
 import { type InnerDropdownOptionVO } from '@nao-todo/shared/components/inner-dropdown'
 import { computed } from 'vue'
 import { columnLabels, sortFieldLabels } from '../../constants'
-import { GetTasksOptions, GetTasksSortOptions, TaskColumnOptions } from '@nao-todo/shared/constants'
+import type { GetTasksOptions, GetTasksSortOptions, TaskColumnOptions } from '@nao-todo/kernel'
 
 defineOptions({ name: 'TasksDropdownSortOperator' })
 const props = defineProps<{

@@ -1,4 +1,4 @@
-import type { GetTasksOptions } from '@nao-todo/shared/constants'
+import type { GetTasksOptions } from '@nao-todo/kernel'
 import { computed, reactive, type ComputedRef, type InjectionKey, type Ref } from 'vue'
 
 /**

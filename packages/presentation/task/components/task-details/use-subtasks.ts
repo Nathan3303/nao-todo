@@ -1,4 +1,4 @@
-import { type GoAsync } from '@nao-todo/shared/types'
+import type { GoAsync } from '@nao-todo/kernel'
 import { unwrapError } from '@nao-todo/shared/utils/user-facing-go-error'
 import { computed, inject, onUnmounted, ref, type Ref } from 'vue'
 import { useTasksLoader } from '../../hooks'

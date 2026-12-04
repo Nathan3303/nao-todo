@@ -1,4 +1,4 @@
-import type { Go } from '@nao-todo/shared/types'
+import type { Go } from '@nao-todo/kernel'
 import { CHECK_ITEM_NAME_MAX_LENGTH } from '../constants'
 import { TaskErrorCode } from '../errors'
 

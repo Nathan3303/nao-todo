@@ -1,5 +1,5 @@
 import { unwrapError } from '@nao-todo/shared/utils/user-facing-go-error'
-import { type GoAsync, type Pagination } from '@nao-todo/shared/types'
+import type { GoAsync, Pagination } from '@nao-todo/kernel'
 import { type Subscriber } from '@nao-todo/shared/hooks'
 import { computed, onUnmounted, reactive } from 'vue'
 import { usePomodoroRecordsStore } from '../stores'

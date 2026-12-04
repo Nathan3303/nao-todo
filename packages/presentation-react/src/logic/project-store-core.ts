@@ -4,7 +4,7 @@ import type {
     ProjectViewObject,
     UpdateProjectViewObject
 } from '@nao-todo/domain-project'
-import type { GetTasksOptions, TaskColumnOptions } from '@nao-todo/shared/constants/task'
+import type { GetTasksOptions, TaskColumnOptions } from '@nao-todo/kernel'
 
 /** 默认列配置（与 Web 端 defaultColumns 对齐） */
 const DEFAULT_COLUMNS: TaskColumnOptions = {

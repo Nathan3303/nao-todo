@@ -3,6 +3,9 @@
     "version": "0.12.0",
     "author": "Nathan Lee",
     "license": "MIT",
+    "dependencies": {
+        "@nao-todo/kernel": "workspace:*"
+    },
     "type": "module",
     "main": "index.ts",
     "files": [

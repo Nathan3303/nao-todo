@@ -1,6 +1,6 @@
 import type { TagPreferenceEntity } from '@nao-todo/domain-tag'
 import { TagPreferenceRepository } from '@nao-todo/domain-tag'
-import type { GoAsync } from '@nao-todo/shared'
+import type { GoAsync } from '@nao-todo/kernel'
 import { getRequesterImpl, type Requester } from '@nao-todo/shared/requester'
 import { tagPreferenceEntityToRecord, tagPreferenceRecordToEntity } from '../converters/preference'
 import type { NaoTodoLocalDatabase } from '../db/local-database'

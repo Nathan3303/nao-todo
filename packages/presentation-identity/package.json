@@ -11,6 +11,7 @@
         "index.ts"
     ],
     "dependencies": {
+        "@nao-todo/kernel": "workspace:*",
         "@nao-todo/shared": "workspace:^",
         "@nao-todo/domain-identity": "workspace:^"
     }

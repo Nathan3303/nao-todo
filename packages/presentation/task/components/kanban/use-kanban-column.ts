@@ -1,4 +1,4 @@
-import type { GetTasksOptions } from '@nao-todo/shared/constants'
+import type { GetTasksOptions } from '@nao-todo/kernel'
 import type { TaskViewObject } from '@nao-todo/domain-task'
 import { computed, onMounted, onUnmounted, ref, toRef, watchEffect } from 'vue'
 import { useTasksLoader } from '../../hooks'

@@ -18,6 +18,9 @@
         "valueobjects/**/*",
         "entity"
     ],
+    "dependencies": {
+        "@nao-todo/kernel": "workspace:*"
+    },
     "peerDependencies": {
         "vue": "^3.5.0"
     },

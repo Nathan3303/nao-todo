@@ -1,4 +1,4 @@
-import type { Go } from '@nao-todo/shared/types'
+import type { Go } from '@nao-todo/kernel'
 import { BuiltInProjectEntity, BuiltInProjectPreferenceEntity } from '../entities'
 import type { BuiltInProjectRepository } from '../repositories'
 

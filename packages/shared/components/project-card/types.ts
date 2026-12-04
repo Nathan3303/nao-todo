@@ -1,4 +1,4 @@
-import type { NullableDateString, NullableString } from '../../types'
+import type { NullableDateString, NullableString } from '@nao-todo/kernel'
 
 // 项目卡片所需的最小项目结构（避免 shared 反向依赖 domain 包）
 export type ProjectCardVO = {

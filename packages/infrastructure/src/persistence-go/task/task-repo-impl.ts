@@ -1,4 +1,4 @@
-import type { Pagination } from '@nao-todo/shared/types/pagination'
+import type { Pagination } from '@nao-todo/kernel'
 import type {
     CreateTaskValueObject,
     TaskEntity,
@@ -6,7 +6,8 @@ import type {
     TaskUpdateOrigin,
     UpdateTaskValueObject
 } from '@nao-todo/domain-task'
-import type { GoAsync, Requester } from '@nao-todo/shared'
+import type { GoAsync } from '@nao-todo/kernel'
+import type { Requester } from '@nao-todo/shared'
 import type { ListTaskRes, ResponseData, TaskRes } from '../models'
 import { authHeaders } from '../utils'
 import {

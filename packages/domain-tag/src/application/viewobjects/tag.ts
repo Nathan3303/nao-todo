@@ -1,4 +1,5 @@
-import type { NullableString, ViewObjectBase } from '@nao-todo/shared/types'
+import type { NullableString } from '@nao-todo/kernel'
+import type { ViewObjectBase } from '@nao-todo/shared/types'
 
 // 标签视图对象
 export type TagViewObject = ViewObjectBase & {

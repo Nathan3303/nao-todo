@@ -1,5 +1,5 @@
-import type { GoAsync, Pagination } from '@nao-todo/shared/types'
-import type { GetTasksOptions } from '@nao-todo/shared/constants/task'
+import type { GoAsync, Pagination } from '@nao-todo/kernel'
+import type { GetTasksOptions } from '@nao-todo/kernel'
 import { QueryOptionsValueObject } from '@nao-todo/shared/valueobjects/query-options'
 import dayjs from 'dayjs'
 import { isGivenUpBy, isStarMarkedBy, TaskEntity } from '../../domain/entities'

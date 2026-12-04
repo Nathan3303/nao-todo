@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vite-plus/test'
 import type { TaskUseCase } from '@nao-todo/domain-task'
-import type { GetTasksOptions } from '@nao-todo/shared'
+import type { GetTasksOptions } from '@nao-todo/kernel'
 import { useTasksLoader } from '../use-task-loader'
 
 const waitDisabledReset = () => new Promise((resolve) => setTimeout(resolve, 0))

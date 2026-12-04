@@ -1,4 +1,4 @@
-import type { GetTasksOptions } from '@nao-todo/shared'
+import type { GetTasksOptions } from '@nao-todo/kernel'
 import type { TaskViewObject } from '@nao-todo/domain-task'
 import { computed, inject, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'

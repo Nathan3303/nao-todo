@@ -1,6 +1,6 @@
-import type { GetTasksOptions, TaskColumnOptions } from '@nao-todo/shared/constants/task'
-import { JsonStringValueObject } from '@nao-todo/shared/valueobjects/json-string'
-import { defaultColumns } from '@nao-todo/shared/constants/task'
+import type { GetTasksOptions, TaskColumnOptions } from '@nao-todo/kernel'
+import { JsonStringValueObject } from '@nao-todo/kernel'
+import { defaultColumns } from '@nao-todo/kernel'
 import {
     BuiltInProjectEntity,
     BuiltInProjectPreferenceEntity

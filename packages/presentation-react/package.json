@@ -11,6 +11,7 @@
         "index.ts"
     ],
     "dependencies": {
+        "@nao-todo/kernel": "workspace:*",
         "@lynx-js/lynx-ui": "^3.136.0",
         "@nao-todo/domain-identity": "workspace:*",
         "@nao-todo/infrastructure": "workspace:*",

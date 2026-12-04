@@ -1,6 +1,6 @@
 import type { UserConfigEntity } from '@nao-todo/domain-identity'
 import { UserConfigRepository } from '@nao-todo/domain-identity'
-import type { GoAsync } from '@nao-todo/shared'
+import type { GoAsync } from '@nao-todo/kernel'
 import { userConfigEntityToRecord, userConfigRecordToEntity } from '../converters/user'
 import type { NaoTodoLocalDatabase } from '../db/local-database'
 import { localDatabase } from '../db/local-database'

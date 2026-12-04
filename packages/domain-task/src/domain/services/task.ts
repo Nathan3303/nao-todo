@@ -1,6 +1,6 @@
 // import { TaskCheckItemRepository } from '../repositories/task-check-item'
 // import { TaskCommentRepository } from '../repositories/task-comment'
-import type { GoAsync, Pagination } from '@nao-todo/shared/types'
+import type { GoAsync, Pagination } from '@nao-todo/kernel'
 import { QueryOptionsValueObject } from '@nao-todo/shared/valueobjects/query-options'
 import type { TaskRepository } from '../repositories/task'
 import { isStarMarkedBy, type TaskEntity } from '../entities/task'
