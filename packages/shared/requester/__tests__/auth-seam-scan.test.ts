@@ -17,11 +17,18 @@ import { describe, expect, it } from 'vite-plus/test'
  *   `revokeOfflineEntry(` / `clearAuthData(` / `clearCredentials(` / `resetTokenRotation(`
  *   （421 P1：`localSession.clear` + `cryptoService.lock` 两条原语收进会话端口，单点改为
  *   `sessionPort.clearCredentials()` ⇒ 本文件的**反向**断言同时保证单点不再直连原语）。
- * - **R2 清理原语只出现在白名单文件（**按仓库相对路径**，不是 basename）**：
- *   `localSession.clear(` / `cryptoService.lock(` / `resetTokenRotation(` 的调用文件 ∈
- *   {`apps/web/src/session-end.ts`, `apps/desktop/.../hooks/usecases/binding.ts`,
- *   `apps/web/src/hooks/usecases/ports/session.ts`}（ADR D2 矩阵；421 P1 起原语**唯一实现**在端口 impl）。
- *   扫描前先掩码注释（文档里提到原语名不算调用）。
+ * - **R1b 端口完整性**：`hooks/usecases/ports/session.ts` 必须**真做两步**（`localSession.clear(` +
+ *   `cryptoService.lock(`）—— 防「只验名字（含 `clearCredentials(`）」的退化（arch T842 必改②）。
+ * - **R2 清理原语只出现在（path × primitive）白名单**：
+ *   `localSession.clear(` / `cryptoService.lock(` / `resetTokenRotation(` 的**调用点**必须是
+ *   `{ ports/session.ts × {clear, lock} · session-end.ts × {resetTokenRotation} ·
+ *   desktop binding.ts × {resetTokenRotation} }`（ADR D2 矩阵；⛔ 文件级放行会让只该用
+ *   `resetTokenRotation` 的文件顺带被允许清会话/锁 DEK —— arch T842 必改③）。
+ *   文本基统一为 `callScanText`（**单遍掩码**：块注释 / 行注释（含紧跟 `}` 之后）/ 字符串字面量 /
+ *   `*.vue` 的 HTML 注释）⇒ 注释或字符串里提到原语名都不算调用（R1 / R1b / R2 同一口径）。
+ *   为什么不复用守卫的 `stripComments`：它为识别正则字面量把 `}` 列入 `REGEX_PREFIX_TOKENS`，
+ *   导致**紧跟 `}` 的整行 `//` 不被掩码**（注释提及 ⇒ 假红，QA M5）；守卫那份只服务 import 扫描、
+ *   已过 P0 闸门 ⇒ 本批不动它，本文件用只区分「代码 / 注释 / 字符串」三态的专用实现。
  * - **R3 请求层 / 同步层零清理**：`packages/shared/requester/**` 与
  *   `packages/infrastructure/src/persistence-sync/**` 不得出现任何清理原语
  *   （`clearAuthData` / `localSession.clear(` / `cryptoService.lock(` / `revokeOfflineEntry(` /
@@ -65,16 +72,19 @@ const SKIP_PATHS = ['apps/mobile', 'packages/presentation-react']
 const SOURCE_EXT = ['.ts', '.vue']
 
 /**
- * 清理原语白名单（**仓库相对路径**；⛔ 不用 basename —— `session.ts` / `binding.ts` 这类同名文件太多）
- * @description 421 P1 起 `localSession.clear` + `cryptoService.lock` 的唯一实现是会话端口 impl；
- *              `session-end` / 设置页登出 / 登出广播 / 解锁门等入口改为经 `sessionPort.clearCredentials()`
- *              收口 ⇒ 它们**不再**出现在本清单（清单变紧，不是放宽）。
+ * 清理原语白名单：**（仓库相对路径 × 允许的 primitive）对**
+ * @description ⛔ 不用 basename（`session.ts` / `binding.ts` 同名太多）；⛔ 也**不再**按文件级放行 ——
+ *              文件级会让一个合法需要 `resetTokenRotation` 的文件顺带被允许 `localSession.clear` /
+ *              `cryptoService.lock`（arch T842 必改③：桌面 binding 正是这样漏掉了第二落点）。
+ *              421 P1 起 `localSession.clear` + `cryptoService.lock` 的**唯一实现**是会话端口 impl；
+ *              `session-end` / 设置页登出 / 登出广播 / 解锁门只经 `sessionPort.clearCredentials()` 收口。
+ *              `session-end` 合法需要 `resetTokenRotation`（清理矩阵第 5 步），保留。
  */
-const ALLOWED_CLEANUP_PATHS = new Set([
-    'apps/web/src/session-end.ts',
-    'apps/desktop/src/renderer/src/hooks/usecases/binding.ts',
-    'apps/web/src/hooks/usecases/ports/session.ts'
-])
+const ALLOWED_PRIMITIVE_SITES: Readonly<Record<string, readonly string[]>> = {
+    'apps/web/src/hooks/usecases/ports/session.ts': ['localSession.clear', 'cryptoService.lock'],
+    'apps/web/src/session-end.ts': ['resetTokenRotation'],
+    'apps/desktop/src/renderer/src/hooks/usecases/binding.ts': ['resetTokenRotation']
+}
 
 /**
  * 棘轮（ratchet）冻结值 —— **新增一处即红；清理一处须同步下调本常量**
@@ -149,20 +159,71 @@ const readSources = (roots: string[]): SourceFile[] => {
 const callPattern = (name: string): RegExp => new RegExp(`\\.?${name}\\s*\\(`, 'g')
 
 /**
- * 掩码注释（块注释按字符换空格保留行结构；整行 `//` 注释换空格）
- * @description 原实现直接扫原文 ⇒ 文件头「本函数 = localSession.clear + cryptoService.lock」这类
- *              **文档提及**会被当成调用（421 P1 实测假阳性）⇒ 先掩码再判。
+ * 调用判据的**统一文本基**：单遍扫描，把「注释 / 字符串字面量 / `*.vue` 的 HTML 注释」按同长度空格掩码
+ * @description 为什么**不复用** `scripts/guard-layer-boundaries.mjs` 的 `stripComments`（实测证据）：
+ *              后者为识别正则字面量把 `}` 放进 `REGEX_PREFIX_TOKENS` ⇒ **紧跟 `}` 的整行 `//` 注释不会被掩码**
+ *              （实测：`}` 下一行 `// … localSession.clear() …` 原样保留 ⇒ 注释提及被判成调用，QA M5 假红）。
+ *              守卫那份只用于 import 扫描（不受影响），且已过 P0 闸门 ⇒ 本批不动它；本文件的判据是
+ *              「代码里有没有 `xxx(` 调用」，只需要正确区分**代码 / 注释 / 字符串**三种态。
+ *              掩码规则：块注释与 HTML 注释整体掩码；行注释从 `//` 到行尾掩码（含紧跟 `}` 之后）；
+ *              单/双引号字符串整体掩码；含 `${` 的模板字面量**不动**（插值里的真实调用仍会被抓到）。
  */
-const maskComments = (text: string): string =>
-    text
-        .replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\n]/g, ' '))
-        .split('\n')
-        .map((line) => (/^\s*\/\//.test(line) ? ' ' : line))
-        .join('\n')
+const callScanText = (text: string): string => {
+    let out = ''
+    let i = 0
+    while (i < text.length) {
+        const c = text[i]!
+        // HTML 注释（`*.vue`）
+        if (c === '<' && text.startsWith('<!--', i)) {
+            const end = text.indexOf('-->', i + 4)
+            const stop = end === -1 ? text.length : end + 3
+            out += text.slice(i, stop).replace(/[^\n]/g, ' ')
+            i = stop
+            continue
+        }
+        // 字符串 / 模板字面量
+        if (c === "'" || c === '"' || c === '`') {
+            let j = i + 1
+            while (j < text.length) {
+                if (text[j] === '\\') {
+                    j += 2
+                    continue
+                }
+                if (text[j] === c || text[j] === '\n') break
+                j += 1
+            }
+            const stop = text[j] === c ? j + 1 : j
+            const literal = text.slice(i, stop)
+            // 含 `${` 的模板字面量保留（插值里可能有真实调用 ⇒ fail-closed 不掩）
+            out += c === '`' && literal.includes('${') ? literal : literal.replace(/[^\n]/g, ' ')
+            i = stop
+            continue
+        }
+        // 块注释
+        if (c === '/' && text[i + 1] === '*') {
+            const end = text.indexOf('*/', i + 2)
+            const stop = end === -1 ? text.length : end + 2
+            out += text.slice(i, stop).replace(/[^\n]/g, ' ')
+            i = stop
+            continue
+        }
+        // 行注释（含紧跟 `}` 之后的情形；⛔ 不做正则字面量启发式）
+        if (c === '/' && text[i + 1] === '/') {
+            const nl = text.indexOf('\n', i)
+            const stop = nl === -1 ? text.length : nl
+            out += ' '.repeat(stop - i)
+            i = stop
+            continue
+        }
+        out += c
+        i += 1
+    }
+    return out
+}
 
 const filesCalling = (sources: SourceFile[], name: string): string[] => {
     const pattern = callPattern(name)
-    return sources.filter((file) => pattern.test(maskComments(file.text))).map((file) => file.path)
+    return sources.filter((file) => pattern.test(callScanText(file.text))).map((file) => file.path)
 }
 
 const basename = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
@@ -203,9 +264,10 @@ describe('AC1/R1：失效执行单点存在且覆盖清理矩阵', () => {
         ).toBe(true)
     })
 
-    it('执行单点含矩阵 5 个原语（清会话/store/离线授权/轮换窗 + 锁 DEK）', () => {
-        const text = access('apps/web/src/session-end.ts')
-        expect(text, '缺 session-end.ts').not.toBe('')
+    it('执行单点含清理矩阵各步（原文经剥注释 + 掩码字符串后判定）', () => {
+        const raw = access('apps/web/src/session-end.ts')
+        expect(raw, '缺 session-end.ts').not.toBe('')
+        const text = callScanText(raw)
         const required = [
             'revokeOfflineEntry',
             'clearAuthData',
@@ -226,7 +288,7 @@ describe('AC1/R1：失效执行单点存在且覆盖清理矩阵', () => {
     })
 
     it('执行单点不得清业务数据/删密钥包（D2 矩阵：留 11 表 + 留 key-bundle）', () => {
-        const text = access('apps/web/src/session-end.ts')
+        const text = callScanText(access('apps/web/src/session-end.ts'))
         expect(text).not.toBe('')
         const forbidden = ['wipeUserData', 'wipeLocalDataOnSignOut', 'key-bundle']
         const offenders = forbidden.filter((name) => text.includes(name))
@@ -234,18 +296,62 @@ describe('AC1/R1：失效执行单点存在且覆盖清理矩阵', () => {
     })
 })
 
+/**
+ * 取对象成员（`member:` 到其配平 `}`）的实现体
+ * @description ⛔ 不能只判「整个文件含某原语」—— 端口里 `lock: () => cryptoService.lock()` 是**另一个**成员，
+ *              它会让「删掉 `clearCredentials` 里的 `cryptoService.lock()`」仍然绿（arch T842 必改② 的真反例）。
+ */
+const extractMemberBody = (text: string, member: string): string => {
+    const start = text.indexOf(`${member}:`)
+    if (start < 0) return ''
+    const open = text.indexOf('{', start)
+    if (open < 0) return ''
+    let depth = 0
+    for (let i = open; i < text.length; i += 1) {
+        if (text[i] === '{') depth += 1
+        else if (text[i] === '}') {
+            depth -= 1
+            if (depth === 0) return text.slice(open, i + 1)
+        }
+    }
+    return ''
+}
+
+describe('AC1/R1b：端口 clearCredentials 必须**真做两步**（防「只验名字」退化）', () => {
+    /**
+     * @description 反例（arch T842 必改②）：把 `cryptoService.lock()` 从 `clearCredentials` 里删掉
+     *              ⇒ 登出后 DEK 仍驻内存，而「单点含 `clearCredentials(`」/「文件里还有 `lock:` 成员」都会绿。
+     *              本用例只认 `clearCredentials` **成员体内部**的两条原语。
+     */
+    it('会话端口 clearCredentials 成员体同时含 2 条原语', () => {
+        const raw = access('apps/web/src/hooks/usecases/ports/session.ts')
+        expect(raw, '缺会话端口 impl').not.toBe('')
+        const body = callScanText(extractMemberBody(raw, 'clearCredentials'))
+        expect(body, '未找到 clearCredentials 成员（判据锚点失效）').not.toBe('')
+        const required = ['localSession.clear', 'cryptoService.lock']
+        const missing = required.filter((name) => !callPattern(name).test(body))
+        expect(
+            missing,
+            `会话端口 clearCredentials 成员体缺少原语：${missing.join('、')}（登出后 DEK 会留内存）`
+        ).toEqual([])
+    })
+})
+
 describe('AC1/R2：清理原语只允许出现在白名单文件', () => {
     const sources = readSources(SCAN_ROOTS)
 
     it.each(['localSession.clear', 'cryptoService.lock', 'resetTokenRotation'])(
-        '%s 的调用文件 ⊆ 白名单',
+        '%s 的调用点 ⊆ （path × primitive）白名单',
         (name) => {
             const offenders = filesCalling(sources, name).filter(
-                (path) => !ALLOWED_CLEANUP_PATHS.has(path)
+                (path) => !(ALLOWED_PRIMITIVE_SITES[path] ?? []).includes(name)
             )
+            const allowed = Object.entries(ALLOWED_PRIMITIVE_SITES)
+                .filter(([, primitives]) => primitives.includes(name))
+                .map(([path]) => path)
             expect(
                 offenders,
-                `ADR D2 白名单 = ${[...ALLOWED_CLEANUP_PATHS].join(' / ')}；越界文件：${offenders.join('、')}`
+                `${name} 的白名单（path × primitive）= ${allowed.join(' / ')}；越界文件：${offenders.join('、')}`
             ).toEqual([])
         }
     )

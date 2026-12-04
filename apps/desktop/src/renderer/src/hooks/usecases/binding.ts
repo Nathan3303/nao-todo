@@ -5,6 +5,7 @@ import type {
     UpdatePasswordViewObject
 } from '@nao-todo/domain-identity'
 import type { UseCaseBinding } from '@nao-todo/webapp/src/hooks/usecases/binding'
+import { sessionPort } from '@/hooks/usecases/ports/session'
 import { useBuiltInProjectRepository } from '@nao-todo/infrastructure/src/built-in/project/repoImpl'
 import { useAuthRepository } from '@nao-todo/infrastructure/src/persistence-go/identity/auth-repo-impl'
 import { newUserConfigRepository } from '@nao-todo/infrastructure/src/persistence-go/identity/user-config-repo-impl'
@@ -172,8 +173,8 @@ export const useCaseBinding: UseCaseBinding = {
         useCase.signOut = async (token: string) => {
             const err = await originalSignOut(token)
             // 本地会话清理不依赖远程结果（改密后旧 token 可能已失效，登出仍须完成）
-            localSession.clear()
-            cryptoService.lock()
+            // 421 P1：清会话 + 锁 DEK **收口到会话端口**（唯一实现）；⛔ 不得在此直连原语（第二落点）
+            sessionPort.clearCredentials()
             // 登出后旧 token 的轮换宽限无意义（避免吞掉下一次真实失效的 10041）
             resetTokenRotation()
             return err
