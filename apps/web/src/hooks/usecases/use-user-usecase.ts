@@ -1,9 +1,7 @@
 import { UserStore, UserUseCase } from '@nao-todo/domain-identity'
-import { cacheNickname } from '@nao-todo/infrastructure/src/persistence-local/session/profile-cache'
-import { newUserConfigRepository } from '@nao-todo/infrastructure/src/persistence-go/identity/user-config-repo-impl'
-import { newUserRepository } from '@nao-todo/infrastructure/src/persistence-go/identity/user-repo-impl'
 import { getRequesterImpl } from '@nao-todo/shared/requester'
 import { useCaseBinding } from '@/hooks/usecases/binding'
+import { sessionPort } from '@/hooks/usecases/ports/session'
 
 /**
  * 用户用例工厂
@@ -14,8 +12,8 @@ import { useCaseBinding } from '@/hooks/usecases/binding'
  */
 export const useUserUseCase = (store: UserStore) => {
     const requester = getRequesterImpl()
-    const userRepo = newUserRepository(requester)
-    const userConfigRepo = newUserConfigRepository(requester)
+    const userRepo = useCaseBinding.createUserRepository(requester)
+    const userConfigRepo = useCaseBinding.createUserConfigRepository(requester)
     const useCase = new UserUseCase(userRepo, userConfigRepo, store)
 
     // SHELL-03 C-21：在线成功取得昵称时写离线身份缓存（装配层单点，只写昵称；不包 avatar/config）
@@ -25,13 +23,13 @@ export const useUserUseCase = (store: UserStore) => {
     useCase.loadUserProfile = async () => {
         const result = await originalLoadUserProfile()
         const [profile, err] = result
-        if (err === null && profile) cacheNickname(profile.nickname ?? '')
+        if (err === null && profile) sessionPort.cacheNickname(profile.nickname ?? '')
         return result
     }
 
     useCase.updateNickname = async (updateUserNicknameViewObject) => {
         const err = await originalUpdateNickname(updateUserNicknameViewObject)
-        if (err === null) cacheNickname(updateUserNicknameViewObject.nickname ?? '')
+        if (err === null) sessionPort.cacheNickname(updateUserNicknameViewObject.nickname ?? '')
         return err
     }
 

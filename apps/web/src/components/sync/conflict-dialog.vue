@@ -8,9 +8,8 @@
  *              关闭后焦点归还触发按钮由父级 `SyncStatusBar` 负责。
  * @see docs/adr/2026-09-24-stage2-both-ends-local-first.md §9.2
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t } from '@nao-todo/shared/locales'
-import { conflictObjectCount } from '@nao-todo/infrastructure/src/persistence-sync/conflict-journal'
 import { useConflictUx } from '@/hooks'
 import ConflictList from './conflict-list.vue'
 
@@ -28,8 +27,8 @@ const bodyRef = ref<HTMLElement | null>(null)
  */
 const overlayEl = ref<HTMLElement | null>(null)
 
-/** T346：标题计数 = **对象数**（distinct `table:entityId`），与左栏行数 / badge 同口径 */
-const objectCount = computed(() => conflictObjectCount(ux.items.value))
+/** T346：标题计数 = **对象数**（distinct `table:entityId`），与左栏行数 / badge 同口径（端口口径） */
+const { objectCount } = ux
 
 /** T347：底部「关闭」/ 标题栏 `×` 均请求父级关闭对话框（焦点归还在父级统一处理） */
 const requestClose = (): void => {

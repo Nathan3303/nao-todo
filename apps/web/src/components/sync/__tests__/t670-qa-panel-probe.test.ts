@@ -13,9 +13,10 @@ import {
     NueText,
     NueTooltip
 } from 'nue-ui'
-import type {
-    ConflictComparison,
-    ConflictListItem
+import {
+    canRetryLocalConflict,
+    type ConflictComparison,
+    type ConflictListItem
 } from '@nao-todo/infrastructure/src/persistence-sync/conflict-journal'
 import { messages } from '@nao-todo/shared/locales'
 import ConflictList from '../conflict-list.vue'
@@ -78,6 +79,8 @@ const mountWith = async (kind: ConflictListItem['kind']): Promise<void> => {
         compare: vi.fn(async () => {}),
         keepServer: vi.fn(async () => ({ status: 'cleared' })),
         retryLocal: vi.fn(async () => {}),
+        // 421 P1：按钮渲染判据改由 `ux.canRetry` 承载 ⇒ 注入**真实**判据（不桩掉语义）
+        canRetry: canRetryLocalConflict,
         resolveTagName: () => undefined,
         resolveProjectName: () => undefined
     }

@@ -5,10 +5,7 @@
  *              可单测（无 Vue / 无 DOM 依赖）。
  * @see docs/adr/2026-09-24-stage2-both-ends-local-first.md §9.2（冲突 UX）
  */
-import type {
-    ConflictFieldDiff,
-    ConflictListItem
-} from '@nao-todo/infrastructure/src/persistence-sync/conflict-journal'
+import type { ConflictFieldDiff, ConflictListItem } from '@/hooks'
 
 /** 字段差异三态：仅「当前」有值 ⇒ 新增；仅「我的（败方）」有值 ⇒ 删除；两侧都有但不同 ⇒ 修改 */
 export type FieldDiffKind = 'added' | 'removed' | 'changed'

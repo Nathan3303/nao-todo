@@ -24,9 +24,8 @@ import {
 } from '@nao-todo/presentation/offline'
 import { railBottomHost, railBottomHostVariant } from '@/components/app/aside-v2/rail-host'
 import { open as settingsDialogOpen } from '@/components/settings/dialog/state'
-import { useManualSync, useMirrorLoadedCount, useSyncStatus } from '@/hooks'
+import { useConflictUx, useManualSync, useMirrorLoadedCount, useSyncStatus } from '@/hooks'
 import ConflictDialog from './conflict-dialog.vue'
-import { CONFLICT_JOURNAL_LIMIT } from '@nao-todo/infrastructure/src/persistence-sync/conflict-journal'
 
 defineOptions({ name: 'SyncStatusBar' })
 
@@ -51,6 +50,9 @@ const { isReadOnly: isOffline } = useReadOnlyState()
 
 /** 触顶文案 N：镜像中实际已加载行数（0 ⇒ 用通用文案，不编造数字） */
 const loadedCount = useMirrorLoadedCount()
+
+/** 冲突记账上限（只取只读字段；折叠提示与数据面同一阈值，不直连 infra 常量） */
+const { limit: conflictJournalLimit } = useConflictUx()
 
 // @state 面板内容门控（C9：@open 渲染 / @close 移除；不依赖关闭动画 afterClose —— jsdom 无动画不触发）
 const panelOpen = ref(false)
@@ -454,7 +456,7 @@ watch(
                         <span class="sync-panel__row-chevron" aria-hidden="true">›</span>
                     </button>
                     <nue-text
-                        v-if="status.conflictCount >= CONFLICT_JOURNAL_LIMIT"
+                        v-if="status.conflictCount >= conflictJournalLimit"
                         size="xs"
                         color="var(--nue-warning-color-90)"
                     >

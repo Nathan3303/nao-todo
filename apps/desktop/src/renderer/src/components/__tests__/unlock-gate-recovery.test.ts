@@ -53,7 +53,7 @@ vi.mock('nue-ui', async (importOriginal) => {
 vi.mock('@/views/auth/sign-out-wipe', () => ({
     wipeLocalDataOnSignOut: mocks.wipeLocalDataOnSignOut
 }))
-vi.mock('@/hooks', () => ({
+vi.mock('@/hooks/usecases', () => ({
     useUserUseCase: () => ({ loadUserProfile: mocks.loadUserProfile })
 }))
 vi.mock('@nao-todo/infrastructure/src/persistence-sync/epoch', () => ({

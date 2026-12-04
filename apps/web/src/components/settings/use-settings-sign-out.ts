@@ -6,11 +6,7 @@ import { t } from '@nao-todo/shared/locales'
 import { useUserStore } from '@nao-todo/presentation-identity'
 import { isNetworkError } from '@nao-todo/domain-identity'
 import { onSessionBoundary } from '@nao-todo/shared/requester/session-boundary'
-import { cryptoService } from '@nao-todo/infrastructure/src/persistence-local/crypto/crypto-service'
-import {
-    localSession,
-    resolveUserIdFromStoredJwt
-} from '@nao-todo/infrastructure/src/persistence-local/session/local-session'
+import { clearCredentials, resolveUserIdFromJwt } from '@/hooks/session-facade'
 import { revokeOfflineEntry } from '@/views/auth/offline-entry'
 import { wipeLocalDataOnSignOut } from '@/views/auth/sign-out-wipe'
 import { broadcastSignOut } from '@/views/auth/sign-out-broadcast'
@@ -41,15 +37,15 @@ export const useSettingsSignOut = () => {
         if (isByCancel) return
 
         // C-54/C-52：脏队列护栏 + 清库（先于清认证；取消则中止，保留会话与本地数据）
-        const userId = resolveUserIdFromStoredJwt()
+        const userId = resolveUserIdFromJwt()
         if (userId && !(await wipeLocalDataOnSignOut(userId))) return
 
         const token = userToken.value
         // G12：本地清认证优先（离线必达）；C-25：登出必须清离线授权
+        // 顺序硬约束（不变）：清离线授权 → 清 store → **清会话+锁 DEK（门面 2 步一次调用）**
         revokeOfflineEntry()
         userStore.clearAuthData()
-        localSession.clear()
-        cryptoService.lock()
+        clearCredentials()
         // W3（AC4）/ `DEF-123`：主动登出 ≠ 会话失效 ⇒ 清掉上一次的失效类别（下次登录页不得误报「已过期」）
         // + 复位检入冲突计数 —— 统一走会话边界入口
         onSessionBoundary()

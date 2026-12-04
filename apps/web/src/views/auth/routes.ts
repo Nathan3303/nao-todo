@@ -1,11 +1,8 @@
 import type { RouteRecordRaw } from 'vue-router'
 import { useUserStore } from '@nao-todo/presentation-identity'
 import { USER_JWT_LOCALSTORAGE_KEY } from '@nao-todo/domain-identity'
-import {
-    localSession,
-    resolveUserIdFromStoredJwt
-} from '@nao-todo/infrastructure/src/persistence-local/session/local-session'
-import { syncService } from '@nao-todo/infrastructure/src/persistence-sync/sync-service'
+import { sessionPort } from '@/hooks/usecases/ports/session'
+import { syncPort } from '@/hooks/usecases/ports/sync'
 import { closeCheckInPlan, openCheckInPlan } from '@nao-todo/shared/requester/checkin-window'
 import { isOfflineEntryGranted } from './offline-entry'
 import { evaluateOfflinePrerequisites, hasLocalMirror } from './offline-prerequisites'
@@ -62,8 +59,8 @@ const beforeEnter = async (to?: { fullPath?: string }) => {
     // ④ 本地镜像存在（原「本地保险库已解锁」= DEF-16 恒假 ⇒ 已替换，原因码 mirror-missing）
     // 禁用项：不得用 navigator.onLine（网通但服务端不可达时不可靠）、不得用昵称缓存（C-19 明文禁参与守卫）
     if (isOfflineEntryGranted()) {
-        const jwtUserId = resolveUserIdFromStoredJwt()
-        const sessionUserId = localSession.getCurrentUserId()
+        const jwtUserId = sessionPort.resolveUserIdFromJwt()
+        const sessionUserId = sessionPort.currentUserId()
         const hasMirror = jwtUserId !== null ? await hasLocalMirror(jwtUserId) : false
         const prerequisites = evaluateOfflinePrerequisites({
             jwtUserId,
@@ -78,7 +75,7 @@ const beforeEnter = async (to?: { fullPath?: string }) => {
             // T108 补充 / AC8 首帧：从 `meta` 恢复镜像新鲜度（T107b 已持久化）⇒ 离线冷启动
             // 首帧即「数据截至 X」，不先闪「尚未同步完成」。必须紧跟 `bootstrapLocalData()`
             // （后者重建 `localSession`，`restoreMirrorStatus` 依赖当前 userId）。
-            await syncService.restoreMirrorStatus()
+            await syncPort.restoreMirrorStatus()
             return true
         }
     }
@@ -109,7 +106,7 @@ const beforeEnter = async (to?: { fullPath?: string }) => {
         // C-61②：web 无 AppRoot ⇒ 门 B 通过、挂载 App 前的等价收敛点
         await bootstrapLocalData()
         // T108 补充 / AC8 首帧：同上，先恢复镜像新鲜度再放行
-        await syncService.restoreMirrorStatus()
+        await syncPort.restoreMirrorStatus()
         return true
     }
     // 若没有 JWT 令牌且已登录，则跳转到检入页

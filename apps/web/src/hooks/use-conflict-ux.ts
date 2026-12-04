@@ -6,21 +6,27 @@
  *              会话缺失（未登录）⇒ 不查库，退空面。
  * @see docs/adr/2026-09-24-stage2-both-ends-local-first.md §9.2
  */
-import { ref, type Ref } from 'vue'
+import { computed, ref, type Ref } from 'vue'
 import { useProjectsStore } from '@nao-todo/presentation/project'
 import { useTagsStore } from '@nao-todo/presentation/tag'
-import { localSession } from '@nao-todo/infrastructure/src/persistence-local/session/local-session'
-import { findConflictEntity } from '@nao-todo/infrastructure/src/persistence-sync/conflict-entity-registry'
 import { collectConflictTitles, type ConflictTitleMap } from '@/components/sync/conflict-title'
 import {
-    compareConflict,
-    listConflicts,
-    resolveConflictKeepServer,
-    resolveConflictRetryLocal,
+    conflictPort,
     type ConflictComparison,
+    type ConflictKind,
     type ConflictListItem,
     type ConflictResolutionResult
-} from '@nao-todo/infrastructure/src/persistence-sync/conflict-journal'
+} from '@/hooks/usecases/ports/conflict'
+import { sessionPort } from '@/hooks/usecases/ports/session'
+
+export type {
+    ConflictComparison,
+    ConflictFieldDiff,
+    ConflictKind,
+    ConflictListItem,
+    ConflictListResult,
+    ConflictResolutionResult
+} from '@/hooks/usecases/ports/conflict'
 
 export interface ConflictUx {
     items: Ref<ConflictListItem[]>
@@ -45,6 +51,12 @@ export interface ConflictUx {
     resolveTagName: (id: string) => string | undefined
     /** DEF-133：`projectId` ⇒ 清单名称（解析不到 ⇒ undefined ⇒ UI 回退「未知清单」） */
     resolveProjectName: (id: string) => string | undefined
+    /** 冲突记账上限（折叠阈值同源；= `conflictPort.limit`，组件不再直连 infra 常量） */
+    limit: number
+    /** 该类型是否提供「保留我的修改」（与数据层 `canRetryLocalConflict` 同一判据） */
+    canRetry: (kind: ConflictKind) => boolean
+    /** 冲突对象数（distinct `table:entityId`，T346 统一计数口径） */
+    objectCount: Ref<number>
 }
 
 export const useConflictUx = (): ConflictUx => {
@@ -61,7 +73,10 @@ export const useConflictUx = (): ConflictUx => {
     const keepServerPending = ref(false)
     const keepServerFailed = ref(false)
 
-    const currentUserId = (): string => localSession.getCurrentUserId() ?? ''
+    /** 冲突对象数（T346 口径由端口提供，组件侧只读 ref） */
+    const objectCount = computed(() => conflictPort.objectCount(items.value))
+
+    const currentUserId = (): string => sessionPort.currentUserId() ?? ''
 
     /** 标题解析的并发令牌（刷新重入时丢弃旧结果，避免串台） */
     let titleRun = 0
@@ -75,12 +90,7 @@ export const useConflictUx = (): ConflictUx => {
      */
     const resolveTitles = async (list: ConflictListItem[], run: number): Promise<void> => {
         const resolved = await collectConflictTitles(list, {
-            getCurrent: async (table, entityId) => {
-                const config = findConflictEntity(table)
-                if (!config) return null
-                const record = await config.getRecord(entityId)
-                return record ? await config.recordToEntity(record) : null
-            }
+            getCurrent: (table, entityId) => conflictPort.currentEntity(table, entityId)
         })
         if (run !== titleRun) return
         titles.value = resolved
@@ -98,7 +108,7 @@ export const useConflictUx = (): ConflictUx => {
         loading.value = true
         error.value = null
         try {
-            const result = await listConflicts(userId)
+            const result = await conflictPort.list()
             items.value = result.items
             folded.value = result.folded
             foldedReason.value = result.foldedReason
@@ -115,7 +125,7 @@ export const useConflictUx = (): ConflictUx => {
         const userId = currentUserId()
         if (!userId) return
         retryFailed.value = false
-        comparison.value = await compareConflict(userId, item.table, item.entityId)
+        comparison.value = await conflictPort.compare(item)
     }
 
     const keepServer = async (item: ConflictListItem): Promise<ConflictResolutionResult> => {
@@ -124,7 +134,7 @@ export const useConflictUx = (): ConflictUx => {
         retryFailed.value = false
         keepServerPending.value = false
         keepServerFailed.value = false
-        const result = await resolveConflictKeepServer(userId, item.table, item.entityId)
+        const result = await conflictPort.keepServer(item)
         // A2 两态：待下次同步 / 失败（条目保留 ⇒ 不静默）
         keepServerPending.value = result.pendingNextSync === true
         keepServerFailed.value = !result.ok && !keepServerPending.value
@@ -138,7 +148,7 @@ export const useConflictUx = (): ConflictUx => {
     const retryLocal = async (item: ConflictListItem): Promise<void> => {
         const userId = currentUserId()
         if (!userId) return
-        const result = await resolveConflictRetryLocal(userId, item.table, item.entityId)
+        const result = await conflictPort.retryLocal(item)
         if (!result.ok) {
             retryFailed.value = true
             return
@@ -164,6 +174,9 @@ export const useConflictUx = (): ConflictUx => {
         keepServer,
         retryLocal,
         resolveTagName: (id) => tagsStore.getTag(id)?.name,
-        resolveProjectName: (id) => projectsStore.getProject(id)?.name
+        resolveProjectName: (id) => projectsStore.getProject(id)?.name,
+        limit: conflictPort.limit,
+        canRetry: (kind) => conflictPort.canRetry(kind),
+        objectCount
     }
 }

@@ -1,5 +1,4 @@
-import { cryptoService } from '@nao-todo/infrastructure/src/persistence-local/crypto/crypto-service'
-import { localSession } from '@nao-todo/infrastructure/src/persistence-local/session/local-session'
+import { sessionPort } from '@/hooks/usecases/ports/session'
 import { useUserStore } from '@nao-todo/presentation-identity'
 import {
     SESSION_END_CATEGORIES,
@@ -113,8 +112,7 @@ export const applyRemoteSignOut = async (
     else onSessionBoundary()
     revokeOfflineEntry() // C-25：登出必须清离线进入授权
     useUserStore().clearAuthData()
-    localSession.clear()
-    cryptoService.lock()
+    sessionPort.clearCredentials()
     await safeReplace(router, '/auth/signin', 'sign-out-broadcast:navigation')
 }
 

@@ -33,7 +33,7 @@ import {
 } from '@/components/calendar/monthly/pomodoro-badge'
 import { TaskViewObject } from '@nao-todo/domain-task'
 import { readDayZoom, writeDayZoom, type DayZoom } from '@/components/calendar/daily/day-zoom'
-import { markPreferenceDirty } from '@nao-todo/infrastructure/src/persistence-sync/preference-sync'
+import { preferencePort } from '@/hooks/usecases/ports/preference'
 
 /** 周起始偏好存储键（C9） */
 const CALENDAR_WEEK_START_KEY = 'CALENDAR_WEEKSTART'
@@ -121,21 +121,21 @@ export const useCalendarView = () => {
         } catch {
             /* ignore */
         }
-        void markPreferenceDirty('userConfig')
+        void preferencePort.markDirty('userConfig')
     })
 
     // @states 专注徽标开关（B1-F5：default on；localStorage 持久化，非法值模块层回退并规范写入）
     const pomodoroBadge = ref<boolean>(readPomodoroBadgePref(localStorage))
     watch(pomodoroBadge, (value) => {
         writePomodoroBadgePref(localStorage, value)
-        void markPreferenceDirty('userConfig')
+        void preferencePort.markDirty('userConfig')
     })
 
     // @states 日视图时间轴档位（TASK-19 D6：localStorage CALENDAR_DAY_ZOOM；非法值模块层回退 ×1 并规范写入）
     const dayZoom = ref<DayZoom>(readDayZoom(localStorage))
     watch(dayZoom, (value) => {
         writeDayZoom(localStorage, value)
-        void markPreferenceDirty('userConfig')
+        void preferencePort.markDirty('userConfig')
     })
 
     // @action 清除清单/标签两组筛选（不影响 hideCompleted）

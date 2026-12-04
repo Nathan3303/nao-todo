@@ -28,11 +28,7 @@
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@nao-todo/presentation-identity'
 import { USER_JWT_LOCALSTORAGE_KEY } from '@nao-todo/domain-identity'
-import { cryptoService } from '@nao-todo/infrastructure/src/persistence-local/crypto/crypto-service'
-import {
-    localSession,
-    resolveUserIdFromStoredJwt
-} from '@nao-todo/infrastructure/src/persistence-local/session/local-session'
+import { sessionPort } from '@/hooks/usecases/ports/session'
 import { resetTokenRotation } from '@nao-todo/shared/requester/auth-rotation'
 import { onAuthExpiry, type AuthExpiryReason } from '@nao-todo/shared/requester/auth-expiry'
 import {
@@ -73,8 +69,8 @@ const resolveRouter = (): SafeNavigationRouter | undefined => {
 export const clearSessionCredentials = (): void => {
     revokeOfflineEntry()
     useUserStore().clearAuthData()
-    localSession.clear()
-    cryptoService.lock()
+    // 顺序不变：清会话 + 锁 DEK（端口 2 步）→ 复位轮换窗
+    sessionPort.clearCredentials()
     resetTokenRotation()
 }
 
@@ -103,7 +99,7 @@ export const handleSessionEnd = async (
         typeof localStorage === 'undefined' ? null : localStorage.getItem(USER_JWT_LOCALSTORAGE_KEY)
     const category = inferSessionEndCategory(reason, token)
     writeSessionEndCategory(category)
-    const userId = resolveUserIdFromStoredJwt()
+    const userId = sessionPort.resolveUserIdFromJwt()
     clearSessionCredentials()
     // W3/AC5：其它标签据此回登录页并显示**同一**类别（主动登出不走本函数 ⇒ 不给横幅）
     broadcastSignOut(userId ?? '', category)

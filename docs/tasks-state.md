@@ -25,7 +25,14 @@
 - **`T827` 修完（`fdf8bb46`）**：删 `matched`（仅 note）· `assembly.patterns` 纳入集合比对（新增即红）· base JSON 损坏单列 `invalid` fail-closed · CI env 改 `event.before`。P1 模拟（建 `ports/x.ts`）**绿**。
 - **`T824` QA 复验（`e61fa291`）**：`778e6d57` REJECT / `69e4c41b` PASS / `fdf8bb46` PASS；自写全仓兜底扫描 0 例外；全仓 502 文件 / 4077 例 / 0 红（测量提交 `69e4c41b`）。**残留**：`F2`（P2）`stripComments` 被正则字面量含 `/*` 骗过 ⇒ 越界可恒绿 · `F3`/`F4`（P3）· `F5`（信息）。
 - **`T830` 末轮修完（`92ef968f`）**：注释改**等量空格掩码**（行号零偏移）+ **未闭合 `/*` 不当注释**（正则骗不过）；采纳 QA 预埋的「判注释区之外丢失，不判数量差」（避开 `use-task-history.ts` 假阳性）；**校验 3c** 稳态校 `legacy.baseline`；F4 包 try/catch 输出同形 FAIL 块。夹具 **33 例 0 红**，P1 模拟仍绿。
-- **`T831` QA 末轮定向复验中**（`92ef968f`）· **`T832` arch 出 P1 27 处逐文件去向表**（端口映射 / binding 结论 / C 组衔接）。
+- **`T834` QA 合并闸门 = PASS**（`79874da6` 正则态修复后）：A 型构造与 `=>` 形态均红、假阳性面全绿、reader 四态夹具有牙、真实仓 = golden。残留 **P3** 同族（非前缀位置正则 + 类内 `/*` + 尾部块注释）⇒ **Issue #423**（彻底解 = AST/词法解析或把 `)`/`]` 后 `/` 纳入候选）。
+- **✅ P0 已合并（2026-12-04）**：PR #422 → squash **`d09e60be`**（`11de420c..origin/main` = 1 条、无 `wip()`、远端分支已删、CI 双绿、PR 描述已换终稿）；Issue #421 **保持 OPEN**（P1–P3a 未完）。
+- **P1 在制**：分支 `refactor/421-p1`（自 `origin/main` `d09e60be`）；输入 = `docs/reports/2026-12-04-p1-port-mapping.md`（5 列 27 行 + 7 端口模块 + 3 硬约束 + U1–U3 已裁定）。终态期望：`files 41 · assembly 12（web 9 / desktop 3）· type 0 · runtime 0`、`legacy.entries=0`、`baseline 0/0`。
+- **P1 收口（QA `T844` PASS，head `56118b76`）**：27 处运行时穿刺 **27 → 0**；终态 `files 12（扫描 291）· assembly 12（web 9 / desktop 3）· type 0 · runtime 0`、`legacy.entries=[]`、`baseline` 全 0；命中集合 ⊆ assembly 清单（12 文件）。行为零变化（27 入口换过）：`mirrorCount` 显式表名无默认、冲突八出口薄转发、登出五步 / 广播四步 / 引导链 / desktop 两 gate 不变。
+- **P1 复核轮次**：`T836` 提交 1（端口骨架 + A 组，runtime 27→19）→ 提交 2（B+C 整切换，19→0）→ 提交 3（终态证据文档）· `T837` arch 签名对拍（4 个 delta 全准、命名 `clearCredentials`、dexed 指 5 个死接口）· `T839` arch 终态结构复核（4 条口径外决定全准；`files 41` 是它的算术错 `34−27−2+7=12`）· `T838` QA 全量（发现 CI 首轮 4 红）· `T840` QA 复核修复（6 变异、白名单收紧不是放宽）· `T841` arch 裁定「有条件批准但没到位」（原语第二落点 + 棘轮退化成验名字）· `T842` 修四条 · `T844` QA 8 变异 8/8 符合预期 ⇒ **PASS**。
+- **新增判序断言（+2 例）**：`t836-restore-before-start`（`checkAndCleanExpired < restoreMirrorStatus < start`）、`t836-signout-order`（五步 + boundary→broadcast），各带变异必红证据。
+- **教训（写进派单口径）**：① **子包全绿不覆盖跨根棘轮** —— `apps/*` 全绿而 `packages/shared/requester/__tests__` 的 seam 扫描红；凡动「跨端装配 / 原语落点」必跑 `packages/shared` 或全仓。② **双路复核互补**：QA 验「绕过能否被抓」（6 变异），arch 验「同一处实现被抽空能否被抓」（验内容 vs 验名字）——后者只有 arch 抓到。③ **变异必须改实现**，改断言文本式假变异不算通过。④ **同名不同义最易被顺手替换**（`clearSessionCredentials` vs `clearCredentials`），facade 用后者并写差异注释。⑤ P1 后 `origin/main` 已带 0 条目基线 ⇒ 后续批次本地跑守卫必须 `LAYER_BOUNDARIES_BASE_REF=origin/main` 且先 fetch。
+- **`T832` arch 出 P1 去向表（done）**：5 端口接口（sync/session/preference/history/conflict）+ 2 个实现平移（bootstrap/sync-refresh）= 7 模块，非 27 薄壳；`binding.ts` **不拆**（只加 4 个仓储工厂，149→158 行）；C 组在 P1 内做不等 P3a；组件禁直连端口（9 个走 `hooks/*-facade.ts`）。
 - **PM 已做**：ADR 转「已接受（待落地）」+ ADR 索引行原文字入库（`f5fb199d`）；修复一次自己把 `docs/adr/README.md` CRLF 转 LF 的假 diff（回滚重做、二进制写入）。
 - **⚠️ 调度教训（2026-12-04）**：所有会话**共用同一个 worktree** ⇒ 「RD 改码」与「QA 全仓测试」不得并行（已出现 4 条 `Test timed out in 5000ms` 假红，单跑全绿）。后续批次：**改码与重负载跑必须串行**，或明确指定一方用固定提交的隔离 worktree；派单时写明谁先谁后。
 
