@@ -5,6 +5,30 @@
 
 ## 一、当前批次（在制）
 
+**🔧 2026-12-04 DDD 业务收敛治理（`refactor` · 立项 · Issue #421）** — 用户 2026-12-04 决策：**丢弃「队列共同维护一个业务包 / 跨仓 npm 复用」，只做本仓收敛**；**arch 必参与**（划界与 P3b 评估）。
+
+- **PRD**：`docs/prds/2026-12-04-ddd-convergence.md`（9 模块 / AC1–AC10 / 四批 P0→P1(A+B)→P2→P3a；P3b 仅评估）。
+- **基线（PM 静态体检，非测试 LOC）**：domain **6,953** · infra **15,508**（`persistence-sync` 6,762 / `persistence-local` 4,820）· web **28,553** · desktop 4,640。领域层：6 上下文包 / 实体 19 / 值对象 29 / 领域服务 13 / 用例 40 / 仓储接口 13。
+- **三层溢出**：① 展示层穿刺持久化 **27 处**（29 引用 − 2 合法装配：`binding.ts` / `data-plane.ts`）② 内核被埋（`shared` 8,900 行，内核候选 `types`+`valueobjects`+`constants` = **538 行**）③ 同步判定住在 infra（6,762 行）· 守卫仅 3 条，无「展示层禁引持久化」「领域层禁引 infra」。
+- **派单**：`T821` arch-designer（✅ 2026-12-04 已派，8 问评估：边界方向 / P1 分组 / 门面层位置 / 内核抽取 / P3a 判定清单 / P3b 代价 / 白名单机制 / owner 划分）。产物 `docs/reports/2026-12-04-ddd-convergence-review.md`（untracked）。
+- **下一步**：arch 回执 → PM 出开工确认卡（含分批与验收判据）→ 用户确认后派 P0（守卫 + 白名单 + 清 2 处死导入）。
+- **✅ `T821` arch 回执 = 有条件可行（2026-12-04，产物 `docs/reports/2026-12-04-ddd-convergence-review.md` 450 行 + ADR 73 行）**：边界是**债**（非架构允许）· 机械规则 = 仅 `layer-boundaries.json` 的 `assembly`（7 条）可引 infra · P1 重算 **A 6 / B 18 / C 1**（运行时 27 = web 25 + desktop 2；组 C 不必等 P3a）· 门面两分口径（业务规则→`domain-*/application`，端运行态→`hooks/usecases/ports/**` 经 `binding.ts`）· kernel **只 183 行够格 / ≤20 导出**（`Go<T>` 进；`desktop-update`/`response`/`query-options`/`*-keys` 不进）· P3a 上移 5 条 / 留 infra 9 条（关键：`mergeBusinessFields` 只对 `tasks`×`upsert`×`fieldBase` 生效）· **P3b 建议不做**（4 条判据只沾 1 条）· 白名单六道校验 · owner 划分（6 领域包 + kernel + 收口 = rd-fe；守卫/CI = rd-infra；qa 变异复核）。
+- **PM 裁定 D1–D8**：全按 arch 建议（D1 类型依赖不计但登记、D2 新增 `ports/**`、D3 assembly 7 条、D4 kernel 清单 + `json-string` 条件进、D5 拆 `constants/task`、D6 P3a 只上移 5 条、D7 **P3b 不做**、D8 ADR 索引 PM 归档时贴）。
+- **基线权威性口径（arch 追加，已采纳）**：脚本输出分项 + 逐文件清单（AC 只引用 runtime）· 分类器 5 类夹具 + 反例 · 口径写进脚本头注释、首跑限定干净工作树 + 固定提交。golden = `files 34 · assembly 5 · type 2 · runtime 27`（首跑不符 ⇒ 先逐文件 diff，不许直接改 AC）。
+- **✅ 用户批准开工（2026-12-04）**（P3b 不做、先只批 P0 为默认口径）。
+- **`T822` P0 已派（2026-12-04）**：分支 `refactor/421-p0`（自 `origin/main` `11de420c`，顶端 PM 文档提交含 PRD/评审/ADR/AGENTS/台账）→ rd-infra：`scripts/layer-boundaries.json`（assembly 7 / legacy 27）+ `scripts/guard-layer-boundaries.mjs`（六道校验 + 分类器夹具）+ `package.json` / CI 接线 + 清 2 处死导入。验收：golden 逐条相等 + 三种变异红 + 全仓 0 红。
+- **分支策略（arch 提醒，已改）**：原本「一条分支四个 PR」改为**每批一条分支**（`refactor/421-p0|p1|p2|p3a`，各自从 `origin/main` 拉），避免 squash 后 PR2 重复携带已合并改动。
+- **`T822` 回执（`778e6d57`，PR #422 draft）**：golden 四项逐项相等（`files 34 · assembly 5 · type 2 · runtime 27`）· 六道校验 + 16 例夹具 · 三种变异红证据 · `vp check` 0 error / 全仓 4071 例 0 红 / 六守卫 rc=0 / 双构建 rc=0 / 移动端 0 行。
+- **`T823` arch 复核 = 两条验收 PASS，但 4 处缺陷（已打回 `T825`）**：**M3（高）** 基线取 `HEAD` = 被测提交自身 ⇒ 「只减不增」在 CI 里从未生效（checkout `fetch-depth:1` + pre-commit 不跑守卫）· **M2（高）** 比数量非集合 ⇒ 换位绕过 · **M1（高）** `entry.modules` 不参与判定 ⇒ 同文件换/加模块绿 · **M4（小）** `stripComments` 删换行 ⇒ 16/27 行号错。附：要求删 `naiveKindOf`（自证式证据）· 给了 ADR 索引行最终文字。
+- **`T825` 返工完成（`69e4c41b`）**：M1 modules 双向相等 · M2 键集比对 · M3 base ref 三态（`unresolved` fail-closed）· M4 行号改「说明符行」；每项双向红/绿；M3 用三种 base 并列证明「取 HEAD 等于自证」。
+- **`T826`/`T829` arch 复验**：M1/M2/M3(本地)/M4/3b 均 PASS；新抳出 ① `assembly.patterns` 缺跨提交约束（塞违规文件进 patterns ⇒ 绿）② base JSON 损坏降级为「基线首建」（fail-open）③ 直推 main 时 base 退化成自比对。
+- **`T827` 修完（`fdf8bb46`）**：删 `matched`（仅 note）· `assembly.patterns` 纳入集合比对（新增即红）· base JSON 损坏单列 `invalid` fail-closed · CI env 改 `event.before`。P1 模拟（建 `ports/x.ts`）**绿**。
+- **`T824` QA 复验（`e61fa291`）**：`778e6d57` REJECT / `69e4c41b` PASS / `fdf8bb46` PASS；自写全仓兜底扫描 0 例外；全仓 502 文件 / 4077 例 / 0 红（测量提交 `69e4c41b`）。**残留**：`F2`（P2）`stripComments` 被正则字面量含 `/*` 骗过 ⇒ 越界可恒绿 · `F3`/`F4`（P3）· `F5`（信息）。
+- **`T830` 末轮修完（`92ef968f`）**：注释改**等量空格掩码**（行号零偏移）+ **未闭合 `/*` 不当注释**（正则骗不过）；采纳 QA 预埋的「判注释区之外丢失，不判数量差」（避开 `use-task-history.ts` 假阳性）；**校验 3c** 稳态校 `legacy.baseline`；F4 包 try/catch 输出同形 FAIL 块。夹具 **33 例 0 红**，P1 模拟仍绿。
+- **`T831` QA 末轮定向复验中**（`92ef968f`）· **`T832` arch 出 P1 27 处逐文件去向表**（端口映射 / binding 结论 / C 组衔接）。
+- **PM 已做**：ADR 转「已接受（待落地）」+ ADR 索引行原文字入库（`f5fb199d`）；修复一次自己把 `docs/adr/README.md` CRLF 转 LF 的假 diff（回滚重做、二进制写入）。
+- **⚠️ 调度教训（2026-12-04）**：所有会话**共用同一个 worktree** ⇒ 「RD 改码」与「QA 全仓测试」不得并行（已出现 4 条 `Test timed out in 5000ms` 假红，单跑全绿）。后续批次：**改码与重负载跑必须串行**，或明确指定一方用固定提交的隔离 worktree；派单时写明谁先谁后。
+
 **🔧 2026-12-03 仓储读取性能根因（`feat` · ✅ 已合并（squash a1e1f04d）+ 已发版 v1.22.4 · Issue #376）** — 分支 `feat/376-repo-list-index-pushdown`（自 `origin/main` `074db0b8`，HEAD `2f00017e`）；用户 2026-12-03「开工」= 开工确认通过（轻通道，无 9 模块 PRD）；后经 arch 判定需 Dexie v6 迁移 ⇒ 用户批准升 `feat` 全通道。
 
 - **✅ 收口结论（2026-12-03，T818 PASS）**：QA 四轮（T812 REJECT → T814 PASS → T816 PASS → T818 PASS）含两轮返工后全部通过，**无未过项**。最终数字（QA 同批口径）：首屏 `limit=100` 988→**333ms**（mat=100 / decrypt=200 / count=1）· 项目视图 46000→**10200 行** @134ms · `state=todo` 17000→15334 @232ms · `limit=50000` **0.90**（不回归）· 内容搜索 **0.95**（比改前更快）· 深页 `page=20`（offset 1900）**20845 → 806ms**（`PAGED_OFFSET_MAX=100` 超限整读）· 7 翻页形态与 28 查询形态 ids/total 与基线全等。门禁：全仓 **501 文件 / 4055 例 / 0 红** · `vp check` **0 error / 1660 文件** · 六守卫 rc=0 · 移动端 **0 行** · v6 无 v7 · 公开契约零改动。

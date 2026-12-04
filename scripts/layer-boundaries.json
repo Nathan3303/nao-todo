@@ -1,0 +1,314 @@
+{
+    "_comment": "层边界权威基线（DDD 收敛 P0 · Issue #421 · PRD AC1/AC2/AC5/AC9）。口径见 scripts/guard-layer-boundaries.mjs 头注释；口径改动 = 改基线（PR 描述 + qa 复跑）。assembly 允许当前不存在的模式（ports/** 为 P1 才建）；legacy 只减不增，每条必须有当前命中。条目粒度 = (file, specifier, kind)：specifier 记 forbidden 根（含全部子路径），modules 为该文件当前命中的具体子路径集合 —— **modules 参与判定**（与实况必须双向相等：同文件换模块 / 加模块都判红），条目数按文件级与 golden 对齐 files 34 / assembly 5 / type 2 / runtime 27。legacy.baseline 数字参与判定（首建时校验「条目数 == 声明基线」）。跨提交「只减不增」的比对基线取自 base ref（默认 origin/main，CI 取 PR 的 base），⛔ 不取 HEAD。",
+    "version": 1,
+    "assembly": {
+        "_comment": "合法装配白名单（文件模式）。命中集必须 ⊆ 本清单；每条模式**不要求**有命中（ports/** 为 P1 才建）。当前 7 条（web 3 / desktop 4）。⚠️ 模式清单**相对 base 只许减**（新增装配口即红）；`matched`（当前命中数）由守卫自算，⛔ 不落盘、不参与判定（只 note 打印），避免「手抄已知数字」churn。",
+        "patterns": [
+            {
+                "file": "apps/web/src/data-plane.ts",
+                "role": "composition-root"
+            },
+            {
+                "file": "apps/web/src/hooks/usecases/binding.ts",
+                "role": "port-binding"
+            },
+            {
+                "file": "apps/web/src/hooks/usecases/ports/**",
+                "role": "port-impl"
+            },
+            {
+                "file": "apps/desktop/src/renderer/src/AppRoot.vue",
+                "role": "renderer-root"
+            },
+            {
+                "file": "apps/desktop/src/renderer/src/hooks/usecases/binding.ts",
+                "role": "port-binding"
+            },
+            {
+                "file": "apps/desktop/src/renderer/src/hooks/usecases/ports/**",
+                "role": "port-impl"
+            },
+            {
+                "file": "apps/desktop/src/renderer/src/hooks/use-desktop-session-renewal.ts",
+                "role": "adapter"
+            }
+        ]
+    },
+    "legacy": {
+        "_comment": "存量穿刺（只减不增）。runtime 计入过程指标（27 → 0）；type 仅登记、不判红（但必须存在命中且 modules 双向相等）。失效条目（引用已消失 / kind 已变 / modules 不符）必须删除或更新，否则红。",
+        "baseline": {
+            "runtime": 27,
+            "type": 2,
+            "web": 25,
+            "desktop": 2,
+            "typeWeb": 2,
+            "typeDesktop": 0
+        },
+        "entries": [
+            {
+                "file": "apps/desktop/src/renderer/src/components/initial-sync-gate.vue",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-sync/sync-service"
+                ]
+            },
+            {
+                "file": "apps/desktop/src/renderer/src/components/unlock-gate.vue",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-local/crypto/crypto-service",
+                    "@nao-todo/infrastructure/src/persistence-local/migration/legacy-cipher-self-heal",
+                    "@nao-todo/infrastructure/src/persistence-local/migration/plaintext-migration",
+                    "@nao-todo/infrastructure/src/persistence-local/session/local-session",
+                    "@nao-todo/infrastructure/src/persistence-local/session/profile-cache",
+                    "@nao-todo/infrastructure/src/persistence-sync/epoch",
+                    "@nao-todo/infrastructure/src/persistence-sync/sync-service"
+                ]
+            },
+            {
+                "file": "apps/web/src/components/app/aside-v2/use-aside.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-local/session/profile-cache"
+                ]
+            },
+            {
+                "file": "apps/web/src/components/settings/app-setter/use-reminder-settings.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-sync/preference-sync"
+                ]
+            },
+            {
+                "file": "apps/web/src/components/settings/profile-updater/index.vue",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-local/session/profile-cache"
+                ]
+            },
+            {
+                "file": "apps/web/src/components/settings/use-settings-sign-out.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-local/crypto/crypto-service",
+                    "@nao-todo/infrastructure/src/persistence-local/session/local-session"
+                ]
+            },
+            {
+                "file": "apps/web/src/components/sync/conflict-dialog.vue",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-sync/conflict-journal"
+                ]
+            },
+            {
+                "file": "apps/web/src/components/sync/conflict-list.vue",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-sync/conflict-journal"
+                ]
+            },
+            {
+                "file": "apps/web/src/components/sync/sync-status-bar.vue",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-sync/conflict-journal"
+                ]
+            },
+            {
+                "file": "apps/web/src/hooks/use-conflict-ux.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-local/session/local-session",
+                    "@nao-todo/infrastructure/src/persistence-sync/conflict-entity-registry",
+                    "@nao-todo/infrastructure/src/persistence-sync/conflict-journal"
+                ]
+            },
+            {
+                "file": "apps/web/src/hooks/use-manual-sync.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-sync/sync-service"
+                ]
+            },
+            {
+                "file": "apps/web/src/hooks/use-mirror-loaded-count.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-local/db/local-database",
+                    "@nao-todo/infrastructure/src/persistence-local/session/local-session",
+                    "@nao-todo/infrastructure/src/persistence-sync/sync-status"
+                ]
+            },
+            {
+                "file": "apps/web/src/hooks/use-sync-status.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-sync/sync-status"
+                ]
+            },
+            {
+                "file": "apps/web/src/hooks/use-task-history.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-local/session/local-session",
+                    "@nao-todo/infrastructure/src/persistence-sync/audit-log"
+                ]
+            },
+            {
+                "file": "apps/web/src/hooks/usecases/use-auth-usecase.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-go/identity/auth-repo-impl"
+                ]
+            },
+            {
+                "file": "apps/web/src/hooks/usecases/use-built-in-project-usecase.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/built-in/project/repoImpl"
+                ]
+            },
+            {
+                "file": "apps/web/src/hooks/usecases/use-user-usecase.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-go/identity/user-config-repo-impl",
+                    "@nao-todo/infrastructure/src/persistence-go/identity/user-repo-impl",
+                    "@nao-todo/infrastructure/src/persistence-local/session/profile-cache"
+                ]
+            },
+            {
+                "file": "apps/web/src/session-end.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-local/crypto/crypto-service",
+                    "@nao-todo/infrastructure/src/persistence-local/session/local-session"
+                ]
+            },
+            {
+                "file": "apps/web/src/sync-refresh-runtime.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/observability/structured-log",
+                    "@nao-todo/infrastructure/src/persistence-local/session/local-session",
+                    "@nao-todo/infrastructure/src/persistence-sync/auto-refresh",
+                    "@nao-todo/infrastructure/src/persistence-sync/pull-broadcast",
+                    "@nao-todo/infrastructure/src/persistence-sync/sync-service",
+                    "@nao-todo/infrastructure/src/persistence-sync/sync-status",
+                    "@nao-todo/infrastructure/src/persistence-sync/sync-tracker"
+                ]
+            },
+            {
+                "file": "apps/web/src/views/auth/bootstrap-local-data.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/observability/structured-log",
+                    "@nao-todo/infrastructure/src/persistence-local/deletion/deletion-service",
+                    "@nao-todo/infrastructure/src/persistence-local/session/local-session",
+                    "@nao-todo/infrastructure/src/persistence-sync/audit-log",
+                    "@nao-todo/infrastructure/src/persistence-sync/backfill-triggers"
+                ]
+            },
+            {
+                "file": "apps/web/src/views/auth/first-pull-gate.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-local/session/local-session"
+                ]
+            },
+            {
+                "file": "apps/web/src/views/auth/offline-prerequisites.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-local/db/local-database",
+                    "@nao-todo/infrastructure/src/persistence-local/session/local-session"
+                ]
+            },
+            {
+                "file": "apps/web/src/views/auth/routes.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-local/session/local-session",
+                    "@nao-todo/infrastructure/src/persistence-sync/sync-service"
+                ]
+            },
+            {
+                "file": "apps/web/src/views/auth/sign-out-broadcast.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-local/crypto/crypto-service",
+                    "@nao-todo/infrastructure/src/persistence-local/session/local-session"
+                ]
+            },
+            {
+                "file": "apps/web/src/views/auth/sign-out-wipe.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-local/deletion/deletion-service",
+                    "@nao-todo/infrastructure/src/persistence-sync/sync-service",
+                    "@nao-todo/infrastructure/src/persistence-sync/sync-tracker"
+                ]
+            },
+            {
+                "file": "apps/web/src/views/index/calendar/calendar-view.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-sync/preference-sync"
+                ]
+            },
+            {
+                "file": "apps/web/src/views/index/index-view.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "runtime",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-local/repos/task-reminder-candidates",
+                    "@nao-todo/infrastructure/src/persistence-sync/preference-sync",
+                    "@nao-todo/infrastructure/src/persistence-sync/sync-config"
+                ]
+            },
+            {
+                "file": "apps/web/src/components/sync/conflict-diff.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "type",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-sync/conflict-journal"
+                ]
+            },
+            {
+                "file": "apps/web/src/components/sync/conflict-title.ts",
+                "specifier": "@nao-todo/infrastructure",
+                "kind": "type",
+                "modules": [
+                    "@nao-todo/infrastructure/src/persistence-sync/conflict-journal"
+                ]
+            }
+        ]
+    }
+}

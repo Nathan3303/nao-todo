@@ -1,8 +1,3 @@
-// import {
-//     newTaskCommentRepository,
-//     TaskCommentRepoImpl
-// } from '@nao-todo/infrastructure/backend/task'
-
 import type { GoAsync } from '@nao-todo/shared/types'
 import { TaskCommentRepository } from '../../domain/repositories'
 import type {
@@ -18,7 +13,6 @@ import {
     taskCommentEntityToViewObject,
     updateTaskCommentViewObjectToValueObject
 } from './converters'
-// import { getRequesterImpl } from '@nao-todo/infrastructure/requester'
 
 /**
  * 任务评论使用案例

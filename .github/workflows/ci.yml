@@ -26,9 +26,17 @@ jobs:
         name: check
         runs-on: ubuntu-latest
         timeout-minutes: 15
+        # 层边界守卫的基线取自**目标分支**（不是被测提交自身）：取不到 base ⇒ 守卫 fail-closed 红
+        # · PR 事件：`origin/<base_ref>`（如 origin/main）
+        # · push 事件：`github.event.before`（上一个提交；强推时为全 0 ⇒ rev-parse 失败 ⇒ 红，正好 fail-closed）
+        env:
+            LAYER_BOUNDARIES_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref || 'main') || github.event.before }}
         steps:
             - name: Checkout
               uses: actions/checkout@v7
+              with:
+                  # 需要 base 分支的 ref 才能做「条目只减不增」的集合比对（M3）
+                  fetch-depth: 0
 
             - name: Setup Node.js
               uses: actions/setup-node@v7
@@ -46,13 +54,14 @@ jobs:
             - name: Format / lint / type check
               run: pnpm exec vp check
 
-            - name: Guards (domain isolation / gate pathspec / barrel imports / mobile red line / test location)
+            - name: Guards (domain isolation / gate pathspec / barrel imports / mobile red line / test location / layer boundaries)
               run: |
                   pnpm run guard:ddd
                   pnpm run guard:gate-pathspec
                   pnpm run guard:barrel-imports
                   pnpm run guard:mobile-imports
                   pnpm run guard:test-location
+                  pnpm run guard:layer-boundaries
 
     # job 2：全仓测试（与 check 并行）
     test:
