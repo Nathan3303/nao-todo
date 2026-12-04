@@ -5,6 +5,8 @@ import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import {
     collectExportNames,
+    collectSpecifiers,
+    countLines,
     MAX_EXPORTS,
     MAX_LINES,
     runKernelGuard
@@ -163,6 +165,138 @@ describe('判据 4：全仓禁深路径导入', () => {
     })
 })
 
+describe('F1：深路径四形态（from / 动态 / 副作用 / require）', () => {
+    const cases: [string, string][] = [
+        ['from', "import type { Go } from '@nao-todo/kernel/src/golang'\r\n"],
+        ['dynamic', "export const p = () => import('@nao-todo/kernel/src/golang')\r\n"],
+        ['side-effect', "import '@nao-todo/kernel/src/effects'\r\n"],
+        ['require', "const m = require('@nao-todo/kernel/src/golang')\r\n"]
+    ]
+    for (const [label, content] of cases) {
+        it(`${label} 形态的深路径 ⇒ 红`, () => {
+            const root = makeRoot({
+                kernelFiles: SMALL_KERNEL,
+                otherFiles: { 'apps/web/src/probe.ts': content }
+            })
+            const result = runKernelGuard({ root })
+            expect(result.ok).toBe(false)
+            expect(result.violations.join('\n')).toContain(
+                'kernel 禁深路径导入：apps/web/src/probe.ts'
+            )
+        })
+    }
+
+    it('反例：根入口 `@nao-todo/kernel`（四种形态）⇒ 绿', () => {
+        const root = makeRoot({
+            kernelFiles: SMALL_KERNEL,
+            otherFiles: {
+                'apps/web/src/ok.ts': [
+                    "import type { Pagination } from '@nao-todo/kernel'\r",
+                    "export const d = () => import('@nao-todo/kernel')\r",
+                    "import '@nao-todo/kernel'\r",
+                    "const r = require('@nao-todo/kernel')\r",
+                    ''
+                ].join('\n')
+            }
+        })
+        expect(runKernelGuard({ root }).violations).toEqual([])
+    })
+
+    it('collectSpecifiers 能取到四种形态（防止判定退化）', () => {
+        const source = [
+            "import { A } from 'a'",
+            "const b = () => import('b')",
+            "import 'c'",
+            "const d = require('d')",
+            ''
+        ].join('\n')
+        expect(
+            collectSpecifiers(source)
+                .map((item) => item.specifier)
+                .sort()
+        ).toEqual(['a', 'b', 'c', 'd'])
+    })
+})
+
+describe('F2：shared 再导出 kernel 的四形态（`export *` / `* as ns` / `{…}` / `type {…}`）', () => {
+    const cases: [string, string][] = [
+        ['export *', "export * from '@nao-todo/kernel'\r\n"],
+        ['export * as ns', "export * as kernel from '@nao-todo/kernel'\r\n"],
+        ['export {…}', "export { Go } from '@nao-todo/kernel'\r\n"],
+        ['export type {…}', "export type { Go, Pagination } from '@nao-todo/kernel'\r\n"]
+    ]
+    for (const [label, content] of cases) {
+        it(`${label} ⇒ 红`, () => {
+            const root = makeRoot({
+                kernelFiles: SMALL_KERNEL,
+                otherFiles: { 'packages/shared/types/shim.ts': content }
+            })
+            const result = runKernelGuard({ root })
+            expect(result.ok).toBe(false)
+            expect(result.violations.join('\n')).toContain('shared 不得把 kernel 再导出成 shim')
+        })
+    }
+
+    it('反例：kernel 自身的相对再导出 ⇒ 绿（包内合法）', () => {
+        const root = makeRoot({
+            kernelFiles: {
+                'index.ts': [
+                    "export * from './pagination'\r",
+                    "export { NullableString } from './nullable'\r",
+                    ''
+                ].join('\n'),
+                'pagination.ts': 'export type Pagination = { total: number }\r\n',
+                'nullable.ts': 'export type NullableString = string | null\r\n'
+            }
+        })
+        expect(runKernelGuard({ root }).violations).toEqual([])
+    })
+})
+
+describe('F3：kernel 依赖按**解析后路径**判定（相对路径也逃不掉）', () => {
+    it("`export * from '../../shared/types'` ⇒ 红（越出 src）", () => {
+        const root = makeRoot({
+            kernelFiles: {
+                'index.ts': "export * from '../../shared/types'\r\n",
+                'pagination.ts': 'export type Pagination = { total: number }\r\n'
+            }
+        })
+        const result = runKernelGuard({ root })
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain(
+            'kernel 越出 src：packages/kernel/src/index.ts'
+        )
+    })
+
+    it('`../pagination`（越出 src 一级）⇒ 红', () => {
+        const root = makeRoot({
+            kernelFiles: { 'index.ts': "export type { A } from '../pagination'\r\n" }
+        })
+        expect(runKernelGuard({ root }).violations.join('\n')).toContain('kernel 越出 src')
+    })
+
+    it('`./golang`（src 内）⇒ 绿；裸说明符 ⇒ 红（外部依赖）', () => {
+        const okRoot = makeRoot({
+            kernelFiles: {
+                'index.ts': "export type { Go } from './golang'\r\n",
+                'golang.ts': 'export type Go = unknown\r\n'
+            }
+        })
+        expect(runKernelGuard({ root: okRoot }).violations).toEqual([])
+
+        const badRoot = makeRoot({ kernelFiles: { 'index.ts': "export * from 'dayjs'\r\n" } })
+        expect(runKernelGuard({ root: badRoot }).violations.join('\n')).toContain('kernel 外部依赖')
+    })
+})
+
+describe('行数口径 = `wc -l`（只数换行符）', () => {
+    it('countLines 按换行符计数（与 `wc -l` 一致）', () => {
+        expect(countLines('a\r\nb\r\n')).toBe(2)
+        expect(countLines('a\r\nb')).toBe(1)
+        expect(countLines('')).toBe(0)
+    })
+})
+
 describe('判据 5：反向依赖 / shared 不得长回内核符号', () => {
     it('kernel 内 import `@nao-todo/*` ⇒ 红', () => {
         const root = makeRoot({
@@ -173,7 +307,7 @@ describe('判据 5：反向依赖 / shared 不得长回内核符号', () => {
         })
         const result = runKernelGuard({ root })
         expect(result.ok).toBe(false)
-        expect(result.violations.join('\n')).toContain('kernel 反向依赖')
+        expect(result.violations.join('\n')).toContain('kernel 外部依赖')
     })
 
     it('shared 再定义内核符号（如 `export type Pagination`）⇒ 红', () => {

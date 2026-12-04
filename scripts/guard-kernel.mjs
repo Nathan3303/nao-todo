@@ -10,16 +10,19 @@
  *  2. **导出 ≤ 20**：统计 `packages/kernel/src` 下全部文件的导出符号（去重；`export *` 按被导出文件自身声明计）；
  *  3. **行 ≤ 220**：`packages/kernel/src` 下全部 .ts 的行数之和（含注释与空行，口径写死）；
  *  4. **禁深路径**：全仓（`apps/**`、`packages/**`，排除 `node_modules`）不得出现 `@nao-todo/kernel/`
- *     形式的子路径导入 —— 唯一入口是 `@nao-todo/kernel`；
- *  5. **反向依赖**：`packages/kernel/src` 下全部文件不得 import 任何 `@nao-todo/*`（含 `import type`）；
- *     且 `packages/shared` 下**不得再定义/再导出内核符号**（防「搬完又长回去」，AC6）。
+ *     形式的子路径**说明符** —— 唯一入口是 `@nao-todo/kernel`。说明符取四种形态：
+ *     `from '…'` / 动态 `import('…')` / 副作用 `import '…'` / `require('…')`（漏任一种即等于开放绕过面）。
+ *  5. **反向依赖**：`packages/kernel/src` 下全部文件不得依赖**外部**——判据不是字符串前缀，
+ *     而是**解析后的目标路径必须落在 `packages/kernel/src/` 内**（相对路径也解析；
+ *     任何裸说明符 = 外部依赖 ⇒ 红）。且 `packages/shared` 下**不得再定义/再导出内核符号**
+ *     （再导出认四种形态：`export *` / `export * as ns` / `export {…}` / `export type {…}`）。
  *
  * 退出码：0 通过 / 1 违规 / 2 用法错误。
  *
  * 用法：`pnpm run guard:kernel`（CI `check` 作业与既有六条同权）。
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join, posix, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 
@@ -87,6 +90,40 @@ export const walkSources = (root, rel) => {
     visit(abs, rel)
     return files
 }
+
+/**
+ * 提取源码里的全部**模块说明符**（四种形态，F1）
+ * @description `from '…'` / 动态 `import('…')` / 副作用 `import '…'` / `require('…')`。
+ *              只认 `from` 会给「动态导入/副作用导入/require」留绕过面（QA T849 实测）。
+ * @param {string} source
+ * @returns {{ specifier: string, index: number }[]}
+ */
+export const collectSpecifiers = (source) => {
+    /** @type {{ specifier: string, index: number }[]} */
+    const out = []
+    /** @type {RegExp[]} */
+    const patterns = [
+        /\bfrom\s*(['"])([^'"]+)\1/g,
+        /\bimport\s*\(\s*(['"])([^'"]+)\1\s*\)/g,
+        /\bimport\s+(['"])([^'"]+)\1/g,
+        /\brequire\s*\(\s*(['"])([^'"]+)\1\s*\)/g
+    ]
+    for (const re of patterns) {
+        for (const match of source.matchAll(re)) {
+            out.push({ specifier: match[2], index: match.index ?? 0 })
+        }
+    }
+    return out
+}
+
+/**
+ * 行数口径 = **`wc -l` 语义**（只数换行符）
+ * @description 仓内 `.editorconfig` 为 `insert_final_newline = false` ⇒ 每个文件末行无换行符，
+ *              按换行符计数会比「逻辑行数」少 1/文件。选这个口径是为了与维护者/复核用的
+ *              `wc -l` **逐文件对得上**（此前用 `split('\n')` 得出的 216 与 `wc -l` 209 差 7，
+ *              让上限 220 的余额虚高/虚低都说不清）。改口径 = 改基线。
+ */
+export const countLines = (source) => (source.match(/\n/g) ?? []).length
 
 /**
  * 统计一段源码里声明的导出符号
@@ -171,7 +208,7 @@ export const runKernelGuard = (options = {}) => {
         const source = readFileSync(join(root, file), 'utf8')
         for (const name of collectExportNames(source)) exportNames.add(name)
         if (hasStarExport(source)) starred += 1
-        stats.lines += source.split('\n').length
+        stats.lines += countLines(source)
     }
     stats.exports = exportNames.size
     stats.exportNames = [...exportNames].sort()
@@ -198,16 +235,28 @@ export const runKernelGuard = (options = {}) => {
     for (const file of repoFiles) {
         if (EXEMPT_FIXTURE_FILES.has(file)) continue
         const source = readFileSync(join(root, file), 'utf8')
-        for (const match of source.matchAll(/from\s*(['"])(@nao-todo\/kernel\/[^'"]+)\1/g)) {
-            violations.push(`kernel 禁深路径导入：${file} → '${match[2]}'（只许 @nao-todo/kernel）`)
+        for (const { specifier } of collectSpecifiers(source)) {
+            if (!specifier.startsWith(`${KERNEL_PACKAGE}/`)) continue
+            violations.push(`kernel 禁深路径导入：${file} → '${specifier}'（只许 @nao-todo/kernel）`)
         }
     }
 
-    // —— 判据 5a：kernel 内不得反向依赖任何 @nao-todo/* ——
+    // —— 判据 5a：kernel 内不得依赖外部（按**解析后的路径**判定，相对路径也解析） ——
     for (const file of srcFiles) {
         const source = readFileSync(join(root, file), 'utf8')
-        for (const match of source.matchAll(/(['"])(@nao-todo\/[^'"]+)\1/g)) {
-            violations.push(`kernel 反向依赖：${file} → '${match[2]}'（kernel 必须零 workspace 依赖）`)
+        for (const { specifier } of collectSpecifiers(source)) {
+            if (!specifier.startsWith('.')) {
+                violations.push(
+                    `kernel 外部依赖：${file} → '${specifier}'（kernel 必须零 workspace / 运行时依赖）`
+                )
+                continue
+            }
+            const resolved = posix.normalize(posix.join(posix.dirname(file), specifier))
+            if (!resolved.startsWith(`${KERNEL_SRC}/`)) {
+                violations.push(
+                    `kernel 越出 src：${file} → '${specifier}'（解析为 ${resolved}，必须落在 ${KERNEL_SRC}/ 内）`
+                )
+            }
         }
     }
 
@@ -222,8 +271,16 @@ export const runKernelGuard = (options = {}) => {
         if (defined) {
             violations.push(`shared 不得再定义内核符号：${file} 定义了 ${defined[1]}`)
         }
-        if (/export\s+(?:type\s+)?\*\s+from\s+['"]@nao-todo\/kernel['"]/.test(source)) {
-            violations.push(`shared 不得把 kernel 再导出成 shim：${file}`)
+        for (const match of source.matchAll(
+            /\bexport\s+(?:type\s+)?(?:\*(?:\s+as\s+[\w$]+)?|\{[^}]*\})\s+from\s*(['"])([^'"]+)\1/g
+        )) {
+            const specifier = match[2]
+            if (
+                specifier === KERNEL_PACKAGE ||
+                specifier.startsWith(`${KERNEL_PACKAGE}/`)
+            ) {
+                violations.push(`shared 不得把 kernel 再导出成 shim：${file} → '${specifier}'`)
+            }
         }
     }
 
