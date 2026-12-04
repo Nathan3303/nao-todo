@@ -1,8 +1,8 @@
 {
-    "_comment": "层边界权威基线（DDD 收敛 P0 · Issue #421 · PRD AC1/AC2/AC5/AC9/AC12）。口径见 scripts/guard-layer-boundaries.mjs 头注释；口径改动 = 改基线（PR 描述 + qa 复跑）。assembly 允许当前不存在的模式（ports/** 为 P1 才建）；legacy 只减不增，每条必须有当前命中。条目粒度 = (file, specifier, kind)：specifier 记 forbidden 根（含全部子路径），具体子路径见 modules（仅证据，不参与判定；条目数为文件级，与 golden 对齐 files 34 / assembly 5 / type 2 / runtime 27）。",
+    "_comment": "层边界权威基线（DDD 收敛 P0 · Issue #421 · PRD AC1/AC2/AC5/AC9）。口径见 scripts/guard-layer-boundaries.mjs 头注释；口径改动 = 改基线（PR 描述 + qa 复跑）。assembly 允许当前不存在的模式（ports/** 为 P1 才建）；legacy 只减不增，每条必须有当前命中。条目粒度 = (file, specifier, kind)：specifier 记 forbidden 根（含全部子路径），modules 为该文件当前命中的具体子路径集合 —— **modules 参与判定**（与实况必须双向相等：同文件换模块 / 加模块都判红），条目数按文件级与 golden 对齐 files 34 / assembly 5 / type 2 / runtime 27。baseline 数字**参与判定**（校验 3b：声明必须与实际一致；首建提交校验「条目数 == 声明」）。跨提交「只减不增」的比对基线取自 base ref（默认 origin/main，CI 取 PR 的 base），⛔ 不取 HEAD。",
     "version": 1,
     "assembly": {
-        "_comment": "合法装配白名单（文件模式）。命中集必须 ⊆ 本清单；本清单每条模式**不要求**有命中。",
+        "_comment": "合法装配白名单（文件模式）。命中集必须 ⊆ 本清单；每条模式**不要求**有命中（ports/** 为 P1 才建）。baseline.patterns / baseline.matched 参与判定（与实际不一致即红；P1 新增端口文件时须同批更新 matched）。",
         "baseline": {
             "patterns": 7,
             "matched": 5,
@@ -41,7 +41,7 @@
         ]
     },
     "legacy": {
-        "_comment": "存量穿刺（只减不增）。runtime 计入过程指标（27 → 0）；type 仅登记、不判红（但必须存在命中）。失效条目（引用已消失 / kind 已变）必须删除，否则红。",
+        "_comment": "存量穿刺（只减不增）。runtime 计入过程指标（27 → 0）；type 仅登记、不判红（但必须存在命中且 modules 双向相等）。失效条目（引用已消失 / kind 已变 / modules 不符）必须删除或更新，否则红。",
         "baseline": {
             "runtime": 27,
             "type": 2,

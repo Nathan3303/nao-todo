@@ -26,9 +26,15 @@ jobs:
         name: check
         runs-on: ubuntu-latest
         timeout-minutes: 15
+        # 层边界守卫的基线取自**目标分支**（不是被测提交自身）：取不到 base ⇒ 守卫 fail-closed 红
+        env:
+            LAYER_BOUNDARIES_BASE_REF: origin/${{ github.base_ref || 'main' }}
         steps:
             - name: Checkout
               uses: actions/checkout@v7
+              with:
+                  # 需要 base 分支的 ref 才能做「条目只减不增」的集合比对（M3）
+                  fetch-depth: 0
 
             - name: Setup Node.js
               uses: actions/setup-node@v7

@@ -26,9 +26,15 @@
  *
  * 四、六道校验（任一 FAIL ⇒ exit 1）
  *  1. 新增越界：assembly 之外的运行时引用（既不在 assembly、也不在 legacy）即红；
+ *     1b. **模块集合双向相等**（M1）：条目的 `modules` 必须与实况**完全相同** —— 同文件换模块
+ *         （未登记 ⇒ 红）或新增模块（多出 ⇒ 红）都算基线失真；只按 `file` 取条目会被两者绕过。
  *  2. 失效即红：legacy 条目在当前代码已无命中（或 kind 已变）⇒ 红，须删/改条目；
- *  3. 条目数对比 `git show HEAD:scripts/layer-boundaries.json`（**不信文件内自报数字**），
- *     legacy 的 runtime / type / 总数只许减；HEAD 无该文件（基线首建）⇒ 跳过并显式说明；
+ *  3. 与 **base ref**（`LAYER_BOUNDARIES_BASE_REF`，默认 `origin/main`；CI 取 PR 的 base）上的
+ *     基线比**条目集合**（键 = `file::kind`）—— 新增即红、删除天然允许（M2：只比数量会被
+ *     「删旧 + 增新」换位绕过）。⚠️ ⛔ 不用 `HEAD`：CI 里 HEAD = 被测提交自身，同提交带
+ *     「代码 + 条目」会恒绿（M3）。**取不到 base ref ⇒ fail-closed 红**（不许退回跳过）；
+ *     base 里没有该文件 = 基线首建特例 ⇒ 允许建立，但必须与 JSON 声明基线数一致并打印 note。
+ *     3b. `assembly.baseline`（`patterns` / `matched`）必须与实际一致（声明漂移即红）。
  *  4. 同一 `(file, specifier)` 不得同时出现在 `assembly` 与 `legacy`；
  *  5. `components/**` 不得 import `assembly` 清单中的文件（防门面退化成第二个装配入口）；
  *  6. 扫到 0 个源文件 ⇒ 判失败（防根路径写错恒绿，同 `guard:gate-pathspec` 教训）。
@@ -39,6 +45,8 @@
  *  - ⛔ `packages/presentation-react` 与 `apps/mobile` **不在本守卫面**（移动端红线：其
  *    `@nao-todo/infrastructure/src/*` 深路径为既有决策，由 `guard:mobile-imports` 单独守护，
  *    改动需用户授权）。
+ *
+ * 六、行号口径：一律取**说明符所在行**（`from` 那行）；剥注释时按内容补等量换行，行号不偏移（M4）。
  *
  * 用法：`pnpm run guard:layer-boundaries`（CI `check` 作业同权）；退出码 0 通过 / 1 违规 / 2 用法错误。
  */
@@ -119,7 +127,12 @@ export const stripComments = (src) => {
         }
         if (c === '/' && src[i + 1] === '*') {
             const end = src.indexOf('*/', i + 2)
-            i = end === -1 ? n : end + 2
+            const stop = end === -1 ? n : end + 2
+            // M4：块注释按**内容换行数**补等量 `\n`，否则行号整体上移（红字会指错行）
+            const chunk = src.slice(i, stop)
+            const newlines = chunk.match(/\n/g)?.length ?? 0
+            out += '\n'.repeat(newlines)
+            i = stop
             continue
         }
         out += c
@@ -174,7 +187,8 @@ export const collectModuleUsages = (source) => {
         usages.push({
             specifier: match[2],
             kind: classifyStatementHead(source.slice(start, match.index)),
-            line: lineOf(start)
+            // 行号取**说明符所在行**（`from` 那行）：多行 import 的语句头在第 1 行，人工核对按 grep 会更自然
+            line: lineOf(match.index ?? 0)
         })
     }
     for (const re of [SIDE_EFFECT_RE, DYNAMIC_IMPORT_RE, REQUIRE_RE]) {
@@ -264,21 +278,36 @@ export const resolveSpecifierCandidates = (fromFile, specifier) => {
 }
 
 /**
- * 读 HEAD 版本的基线（用于「条目数只许减」，⛔ 不信文件内自报数字）
- * @param {string} root
- * @param {string} configPath
- * @returns {object | null} 解析失败 / HEAD 无该文件 ⇒ null
+ * 基线读取的默认 ref —— ⛔ **不是 `HEAD`**：CI 里 HEAD = 被测提交自身，同一提交带「代码 + 条目」
+ * 会恒绿（M3 实测）；基线必须取**目标分支**（PR 的 `github.base_ref`，本地回退 `origin/main`）。
  */
-export const readHeadBaseline = (root, configPath) => {
-    try {
-        const raw = execFileSync('git', ['show', `HEAD:${configPath}`], {
+export const DEFAULT_BASE_REF = 'origin/main'
+
+/**
+ * 读 base ref 上的基线
+ * @param {string} root 仓库根
+ * @param {string} configPath 仓库相对路径
+ * @param {string} baseRef 例如 `origin/main`
+ * @returns {{ status: 'ok', config: any } | { status: 'missing-file' } | { status: 'unresolved' }}
+ *   `unresolved` = base ref 本身取不到（缺 fetch ⇒ fail-closed）；`missing-file` = base 无该文件（基线首建特例）
+ */
+export const readBaseBaseline = (root, configPath, baseRef) => {
+    const git = (args) =>
+        execFileSync('git', args, {
             cwd: root,
             encoding: 'utf8',
             stdio: ['ignore', 'pipe', 'ignore']
         })
-        return JSON.parse(raw)
+    try {
+        git(['rev-parse', '--verify', `${baseRef}^{commit}`])
     } catch {
-        return null
+        return { status: 'unresolved' }
+    }
+    try {
+        const raw = git(['show', `${baseRef}:${configPath}`])
+        return { status: 'ok', config: JSON.parse(raw) }
+    } catch {
+        return { status: 'missing-file' }
     }
 }
 
@@ -287,7 +316,8 @@ export const readHeadBaseline = (root, configPath) => {
  * @param {{
  *   root?: string,
  *   configPath?: string,
- *   headConfig?: object | null
+ *   baseRef?: string,
+ *   base?: { status: 'ok', config: any } | { status: 'missing-file' } | { status: 'unresolved' }
  * }} [options]
  * @returns {{
  *   ok: boolean,
@@ -328,7 +358,9 @@ export const runLayerBoundaries = (options = {}) => {
     const config = JSON.parse(readFileSync(configFile, 'utf8'))
     const patterns = config?.assembly?.patterns ?? []
     const legacyEntries = config?.legacy?.entries ?? []
-    const headConfig = options.headConfig ?? readHeadBaseline(root, configPath)
+    const baseRef =
+        options.baseRef ?? process.env.LAYER_BOUNDARIES_BASE_REF ?? DEFAULT_BASE_REF
+    const base = options.base ?? readBaseBaseline(root, configPath, baseRef)
 
     // —— 扫描 apps 两个根 ——
     /** @type {Map<string, { kind: 'type' | 'runtime', usages: {specifier: string, kind: 'type'|'runtime', line: number}[] }>} */
@@ -397,6 +429,20 @@ export const runLayerBoundaries = (options = {}) => {
             )
             continue
         }
+        // 校验 1b：模块集合**双向**相等（M1：只按 file 取条目 ⇒ 同文件换模块/加模块都会漏）
+        const actualModules = new Set(hit.usages.map((usage) => usage.specifier))
+        const declaredModules = new Set(entry.modules ?? [])
+        const unregistered = [...actualModules].filter((spec) => !declaredModules.has(spec))
+        const stale = [...declaredModules].filter((spec) => !actualModules.has(spec))
+        if (unregistered.length > 0 || stale.length > 0) {
+            violations.push(
+                `条目模块集合不符：${file}` +
+                    (unregistered.length > 0 ? ` 未登记 [${unregistered.join(', ')}]` : '') +
+                    (stale.length > 0 ? ` 已失效 [${stale.join(', ')}]` : '') +
+                    '（modules 必须与实况双向相等）'
+            )
+            continue
+        }
         if (entry.kind === 'type') {
             counts.type.total += 1
             if (label === 'web' || label === 'desktop') counts.type[label] += 1
@@ -429,36 +475,59 @@ export const runLayerBoundaries = (options = {}) => {
         }
     }
 
-    // —— 校验 3：与 HEAD 基线比条目数（只许减） ——
-    const countOf = (cfg) => {
-        const entries = cfg?.legacy?.entries ?? []
-        return {
-            runtime: entries.filter((entry) => entry.kind === 'runtime').length,
-            type: entries.filter((entry) => entry.kind === 'type').length,
-            total: entries.length
-        }
-    }
-    if (!headConfig) {
-        notes.push(
-            `HEAD 无 ${configPath}（基线首建）⇒ 跳过跨提交条目数比对；本次冻结为 runtime ${counts.runtime.total} / type ${counts.type.total}`
+    // —— 校验 3：与 **base ref** 基线比条目**集合**（只许减；M2：只比数量会被「删旧增新」绕过） ——
+    const entryKey = (entry) => `${entry.file}::${entry.kind}`
+    const currentKeys = new Set(legacyEntries.map(entryKey))
+    if (base.status === 'unresolved') {
+        violations.push(
+            `取不到基线 ref（${baseRef}）：fail-closed（CI 需 fetch-depth 0 或显式 fetch base；⛔ 不许退回「跳过比对」）`
         )
+    } else if (base.status === 'missing-file') {
+        // 基线首建特例：base 里没有该文件 ⇒ 允许建立，但必须与 JSON 声明的基线数一致，并显式打印
+        const declared = config?.legacy?.baseline ?? {}
+        const drift = []
+        if (declared.runtime !== counts.runtime.total) {
+            drift.push(`runtime 声明 ${declared.runtime} 实际 ${counts.runtime.total}`)
+        }
+        if (declared.type !== counts.type.total) {
+            drift.push(`type 声明 ${declared.type} 实际 ${counts.type.total}`)
+        }
+        if (drift.length > 0) {
+            violations.push(`基线首建但声明数与实况不符：${drift.join(' / ')}`)
+        } else {
+            notes.push(
+                `${baseRef} 无 ${configPath}（基线首建）⇒ 允许建立，已校验条目数 == JSON 声明基线` +
+                    `（runtime ${counts.runtime.total} / type ${counts.type.total}）`
+            )
+        }
     } else {
-        const head = countOf(headConfig)
-        if (counts.runtime.total > head.runtime) {
+        const baseEntries = base.config?.legacy?.entries ?? []
+        const baseKeys = new Set(baseEntries.map(entryKey))
+        const added = [...currentKeys].filter((key) => !baseKeys.has(key))
+        if (added.length > 0) {
             violations.push(
-                `条目数增加（runtime）：HEAD ${head.runtime} → 当前 ${counts.runtime.total}（只许减）`
+                `条目集合增加（只许减）：相对 ${baseRef} 多出 [${added.join(', ')}]` +
+                    '（新增即红；失效条目必须同批删除）'
             )
         }
-        if (counts.type.total > head.type) {
-            violations.push(
-                `条目数增加（type）：HEAD ${head.type} → 当前 ${counts.type.total}（只许减）`
-            )
-        }
-        if (legacyEntries.length > head.total) {
-            violations.push(
-                `条目数增加（total）：HEAD ${head.total} → 当前 ${legacyEntries.length}（只许减）`
-            )
-        }
+        notes.push(
+            `基线比对：${baseRef} 条目 ${baseEntries.length} → 当前 ${legacyEntries.length}` +
+                `（键 = file::kind；删除允许，新增即红）`
+        )
+    }
+
+    // —— 校验 3b：assembly.baseline 自洽（声明数必须与实际一致，防「只展示不校验」漂移） ——
+    const declaredPatterns = config?.assembly?.baseline?.patterns
+    const declaredMatched = config?.assembly?.baseline?.matched
+    if (declaredPatterns !== patterns.length) {
+        violations.push(
+            `assembly.baseline 不符：patterns 声明 ${declaredPatterns} 实际 ${patterns.length}`
+        )
+    }
+    if (declaredMatched !== counts.assembly.total) {
+        violations.push(
+            `assembly.baseline 不符：matched 声明 ${declaredMatched} 实际 ${counts.assembly.total}`
+        )
     }
 
     // —— 校验 5：components/** 不得 import assembly 清单中的文件 ——

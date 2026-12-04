@@ -10,14 +10,13 @@ import {
 } from '../../../scripts/guard-layer-boundaries.mjs'
 
 /**
- * 层边界守卫的**夹具自测**（T822 / Issue #421 · PRD AC1 / AC2 / AC5 / AC9）
+ * 层边界守卫的**夹具自测**（T822 / T825 · Issue #421 · PRD AC1 / AC2 / AC5 / AC9）
  *
- * 落点说明：`vp test` 的 include 只覆盖 `packages/**` 与 `apps/**`，故脚本的用例与
- * `release-versions` 同住 `packages/shared/__tests__/`（PM 原话「脚本同目录或 scripts/__tests__」在
- * 本仓不可运行 —— 已在回执报备）。
+ * 落点说明：`vp test` 的 include 只覆盖 `packages/**` 与 `apps/**`（`scripts/**` 不会被跑到），
+ * 故与 `release-versions` 同住 `packages/shared/__tests__/`。
  *
- * 分工：`scripts/guard-layer-boundaries.mjs` 是唯一事实来源（分类器 / 六道校验 / 输出都由它给）；
- * 本文件只造 fixture 调它，⛔ 不复制判断逻辑（唯一例外是「反向自证」里的退化实现，用来证明夹具**可杀**）。
+ * 分工：`scripts/guard-layer-boundaries.mjs` 是唯一事实来源；本文件只造 fixture 调它，⛔ 不复制判断逻辑。
+ * 「改错必红」由**真实变异演练**证明（临时改脚本 ⇒ 本文件红 ⇒ 还原），⛔ 不在用例里自造假实现自证。
  *
  * ⛔ 不放 `apps/web`：该 program 出现 `node:*` 会把 `@types/node` 全局漏进去（PR #365 教训）。
  */
@@ -52,21 +51,48 @@ const makeRoot = (fixture: Fixture) => {
     return root
 }
 
-const BASE_CONFIG = {
-    assembly: { patterns: [{ file: 'apps/web/src/data-plane.ts', role: 'composition-root' }] },
-    legacy: {
-        entries: [
-            {
-                file: 'apps/web/src/feature.ts',
-                specifier: '@nao-todo/infrastructure',
-                kind: 'runtime'
-            }
-        ]
+const INFRA_SYNC =
+    "import { syncService } from '@nao-todo/infrastructure/src/persistence-sync/sync-service'\n"
+const INFRA_DB =
+    "import { localDatabase } from '@nao-todo/infrastructure/src/persistence-local/db/local-database'\n"
+
+const ENTRY_FEATURE = {
+    file: 'apps/web/src/feature.ts',
+    specifier: '@nao-todo/infrastructure',
+    kind: 'runtime',
+    modules: ['@nao-todo/infrastructure/src/persistence-sync/sync-service']
+}
+
+/** base = ok 的基线（与 BASE_CONFIG 同形、条目更少，用于 M2/M3 集合比对） */
+const BASE_OK = {
+    status: 'ok' as const,
+    config: {
+        assembly: {
+            baseline: { patterns: 1, matched: 1 },
+            patterns: [{ file: 'apps/web/src/data-plane.ts' }]
+        },
+        legacy: { baseline: { runtime: 1, type: 0 }, entries: [ENTRY_FEATURE] }
     }
 }
 
-const INFRA_IMPORT =
-    "import { syncService } from '@nao-todo/infrastructure/src/persistence-sync/sync-service'\n"
+const BASE_CONFIG = {
+    assembly: {
+        baseline: { patterns: 1, matched: 1 },
+        patterns: [{ file: 'apps/web/src/data-plane.ts', role: 'composition-root' }]
+    },
+    legacy: {
+        baseline: { runtime: 1, type: 0 },
+        entries: [ENTRY_FEATURE]
+    }
+}
+
+const BASE_FILES = {
+    'apps/web/src/data-plane.ts': INFRA_SYNC,
+    'apps/web/src/feature.ts': INFRA_SYNC
+}
+
+const run = (root: string, base: unknown = BASE_OK) =>
+    runLayerBoundaries({ root, base: base as never })
 
 describe('分类器（5 类 + 反例）', () => {
     it('多行 `import type { … }` ⇒ type（实现坑：不能按 `} from` 行回退）', () => {
@@ -119,54 +145,49 @@ describe('分类器（5 类 + 反例）', () => {
         ])
     })
 
-    it('先剥注释：注释里的同串路径不计（`use-task-history.ts:4` 实况）', () => {
+    it('先剥注释：注释里的同串路径不计', () => {
         const source = [
             '// 见 @nao-todo/infrastructure/src/persistence-local/session/local-session 的说明',
             "/* import { localSession } from '@nao-todo/infrastructure/src/persistence-local/session/local-session' */",
             "import { loadAudit } from '@nao-todo/infrastructure/src/persistence-sync/audit-log'",
             ''
         ].join('\n')
-        const stripped = stripComments(source)
-        expect(stripped).not.toContain('注释里的同串路径'.repeat(0) + 'local-session 的说明')
-        const usages = collectModuleUsages(stripped)
+        const usages = collectModuleUsages(stripComments(source))
         expect(usages).toHaveLength(1)
         expect(usages[0]?.specifier).toBe('@nao-todo/infrastructure/src/persistence-sync/audit-log')
     })
 })
 
-describe('反向自证：夹具必须能杀「按 from 行回退」的退化实现', () => {
-    /**
-     * 退化实现（arch 第一版踩的坑）：只用 `from '…'` 那一行前 40 字符判类型 ⇒
-     * 多行 `import type { … } from` 会丢 `type` 关键字。
-     */
-    const naiveKindOf = (source: string): 'type' | 'runtime' => {
-        const line = source.split('\n').find((text) => text.includes('from ')) ?? ''
-        return /import\s+type\b/.test(line) ? 'type' : 'runtime'
-    }
-
-    it('多行 import type：真实现 = type，退化实现 = runtime（⇒ 夹具可杀，不是自证）', () => {
+describe('M4：行号不因剥注释偏移（块注释按换行数补位）', () => {
+    it('多行块注释之后的 import ⇒ 行号 = 说明符实际行（4）', () => {
         const source = [
-            'import type {',
-            '    ConflictListItem,',
-            "} from '@nao-todo/infrastructure/src/persistence-sync/conflict-journal'",
+            '/*',
+            ' * 注释里的 @nao-todo/infrastructure 不算命中',
+            ' */',
+            "import { syncService } from '@nao-todo/infrastructure/src/persistence-sync/sync-service'",
             ''
         ].join('\n')
-        expect(collectModuleUsages(source)[0]?.kind).toBe('type')
-        expect(naiveKindOf(source)).toBe('runtime')
-        expect(naiveKindOf(source)).not.toBe(collectModuleUsages(source)[0]?.kind)
+        const usages = collectModuleUsages(stripComments(source))
+        expect(usages).toHaveLength(1)
+        expect(usages[0]?.line).toBe(4)
+    })
+
+    it('多行 import 语句 ⇒ 行号 = `from` 那行（不是语句头的第 1 行）', () => {
+        const source = [
+            'import {',
+            '    createAutoRefreshController,',
+            '    type AutoRefreshController',
+            "} from '@nao-todo/infrastructure/src/persistence-sync/auto-refresh'",
+            ''
+        ].join('\n')
+        expect(collectModuleUsages(source)[0]?.line).toBe(4)
     })
 })
 
 describe('六道校验（fixture 根注入）', () => {
     it('基线一致 ⇒ 绿（files = 有命中文件数；assembly / type / runtime 分项）', () => {
-        const root = makeRoot({
-            config: BASE_CONFIG,
-            files: {
-                'apps/web/src/data-plane.ts': INFRA_IMPORT,
-                'apps/web/src/feature.ts': INFRA_IMPORT
-            }
-        })
-        const result = runLayerBoundaries({ root, headConfig: BASE_CONFIG })
+        const root = makeRoot({ config: BASE_CONFIG, files: BASE_FILES })
+        const result = run(root)
         expect(result.violations).toEqual([])
         expect(result.ok).toBe(true)
         expect(result.summary.files).toBe(2)
@@ -178,90 +199,116 @@ describe('六道校验（fixture 根注入）', () => {
     it('① 新增越界 ⇒ 红', () => {
         const root = makeRoot({
             config: BASE_CONFIG,
-            files: {
-                'apps/web/src/data-plane.ts': INFRA_IMPORT,
-                'apps/web/src/feature.ts': INFRA_IMPORT,
-                'apps/web/src/extra.ts': INFRA_IMPORT
-            }
+            files: { ...BASE_FILES, 'apps/web/src/extra.ts': INFRA_SYNC }
         })
-        const result = runLayerBoundaries({ root, headConfig: BASE_CONFIG })
+        const result = run(root)
         expect(result.ok).toBe(false)
         expect(result.violations.join('\n')).toContain('新增越界：apps/web/src/extra.ts')
     })
 
-    it('② 删掉一条仍有效的 legacy 条目（= 条目失效未删）⇒ 红', () => {
+    it('② 失效条目（命中已消失）⇒ 红', () => {
         const root = makeRoot({
             config: {
-                assembly: BASE_CONFIG.assembly,
+                ...BASE_CONFIG,
                 legacy: {
+                    baseline: { runtime: 2, type: 0 },
                     entries: [
                         ...BASE_CONFIG.legacy.entries,
                         {
                             file: 'apps/web/src/gone.ts',
                             specifier: '@nao-todo/infrastructure',
-                            kind: 'runtime'
+                            kind: 'runtime',
+                            modules: ['@nao-todo/infrastructure/src/persistence-sync/sync-service']
                         }
                     ]
                 }
             },
-            files: {
-                'apps/web/src/data-plane.ts': INFRA_IMPORT,
-                'apps/web/src/feature.ts': INFRA_IMPORT,
-                'apps/web/src/gone.ts': 'export const ok = 1\n'
+            files: { ...BASE_FILES, 'apps/web/src/gone.ts': 'export const ok = 1\n' }
+        })
+        const result = run(root, {
+            status: 'ok',
+            config: {
+                ...BASE_CONFIG,
+                legacy: { baseline: { runtime: 1, type: 0 }, entries: [ENTRY_FEATURE] }
             }
         })
-        const result = runLayerBoundaries({ root, headConfig: BASE_CONFIG })
         expect(result.ok).toBe(false)
         expect(result.violations.join('\n')).toContain('失效条目：apps/web/src/gone.ts')
     })
 
-    it('③ 条目数比 HEAD 增加 ⇒ 红（只许减）', () => {
+    it('M1-a：同文件**换模块** ⇒ 红（modules 未登记 / 已失效）', () => {
         const root = makeRoot({
+            config: BASE_CONFIG,
+            files: { 'apps/web/src/data-plane.ts': INFRA_SYNC, 'apps/web/src/feature.ts': INFRA_DB }
+        })
+        const result = run(root)
+        expect(result.ok).toBe(false)
+        const text = result.violations.join('\n')
+        expect(text).toContain('条目模块集合不符：apps/web/src/feature.ts')
+        expect(text).toContain(
+            '未登记 [@nao-todo/infrastructure/src/persistence-local/db/local-database]'
+        )
+    })
+
+    it('M1-b：同文件**加模块** ⇒ 红（多出的模块未登记）', () => {
+        const root = makeRoot({
+            config: BASE_CONFIG,
+            files: {
+                'apps/web/src/data-plane.ts': INFRA_SYNC,
+                'apps/web/src/feature.ts': INFRA_SYNC + INFRA_DB
+            }
+        })
+        const result = run(root)
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('条目模块集合不符：apps/web/src/feature.ts')
+    })
+
+    it('M2：**删旧增新**（条目数不变）⇒ 红（比集合而非数量）', () => {
+        const root = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, 'apps/web/src/swapped.ts': INFRA_SYNC }
+        })
+        const result = run(root, {
+            status: 'ok',
             config: {
-                assembly: BASE_CONFIG.assembly,
+                ...BASE_CONFIG,
                 legacy: {
+                    baseline: { runtime: 1, type: 0 },
                     entries: [
-                        ...BASE_CONFIG.legacy.entries,
                         {
-                            file: 'apps/web/src/another.ts',
+                            file: 'apps/web/src/other.ts',
                             specifier: '@nao-todo/infrastructure',
-                            kind: 'runtime'
+                            kind: 'runtime',
+                            modules: ['@nao-todo/infrastructure/src/persistence-sync/sync-service']
                         }
                     ]
                 }
-            },
-            files: {
-                'apps/web/src/data-plane.ts': INFRA_IMPORT,
-                'apps/web/src/feature.ts': INFRA_IMPORT,
-                'apps/web/src/another.ts': INFRA_IMPORT
             }
         })
-        const result = runLayerBoundaries({ root, headConfig: BASE_CONFIG })
         expect(result.ok).toBe(false)
-        expect(result.violations.join('\n')).toContain('条目数增加（runtime）')
+        expect(result.violations.join('\n')).toContain('条目集合增加（只许减）')
     })
 
     it('④ 同一 file 同时在 assembly 与 legacy ⇒ 红', () => {
         const root = makeRoot({
             config: {
-                assembly: BASE_CONFIG.assembly,
+                ...BASE_CONFIG,
                 legacy: {
+                    baseline: { runtime: 2, type: 0 },
                     entries: [
                         ...BASE_CONFIG.legacy.entries,
                         {
                             file: 'apps/web/src/data-plane.ts',
                             specifier: '@nao-todo/infrastructure',
-                            kind: 'runtime'
+                            kind: 'runtime',
+                            modules: ['@nao-todo/infrastructure/src/persistence-sync/sync-service']
                         }
                     ]
                 }
             },
-            files: {
-                'apps/web/src/data-plane.ts': INFRA_IMPORT,
-                'apps/web/src/feature.ts': INFRA_IMPORT
-            }
+            files: BASE_FILES
         })
-        const result = runLayerBoundaries({ root, headConfig: BASE_CONFIG })
+        const result = run(root)
         expect(result.ok).toBe(false)
         expect(result.violations.join('\n')).toContain('重复登记')
     })
@@ -270,20 +317,19 @@ describe('六道校验（fixture 根注入）', () => {
         const root = makeRoot({
             config: BASE_CONFIG,
             files: {
-                'apps/web/src/data-plane.ts': INFRA_IMPORT,
-                'apps/web/src/feature.ts': INFRA_IMPORT,
+                ...BASE_FILES,
                 'apps/web/src/components/bad.vue':
                     '<script setup lang="ts">\nimport { boot } from \'@/data-plane\'\n</script>\n'
             }
         })
-        const result = runLayerBoundaries({ root, headConfig: BASE_CONFIG })
+        const result = run(root)
         expect(result.ok).toBe(false)
         expect(result.violations.join('\n')).toContain('components 引用装配')
     })
 
     it('⑥ 扫描到 0 个源文件 ⇒ 红（防空转）', () => {
         const root = makeRoot({ config: BASE_CONFIG, files: {} })
-        const result = runLayerBoundaries({ root, headConfig: BASE_CONFIG })
+        const result = run(root)
         expect(result.ok).toBe(false)
         expect(result.violations.join('\n')).toContain('扫描到 0 个源文件')
     })
@@ -292,15 +338,14 @@ describe('六道校验（fixture 根注入）', () => {
         const root = makeRoot({
             config: BASE_CONFIG,
             files: {
-                'apps/web/src/data-plane.ts': INFRA_IMPORT,
-                'apps/web/src/feature.ts': INFRA_IMPORT,
-                'packages/presentation/src/bad.ts': INFRA_IMPORT,
+                ...BASE_FILES,
+                'packages/presentation/src/bad.ts': INFRA_SYNC,
                 'packages/domain-task/src/also-bad.ts':
                     "import type { Foo } from '@nao-todo/presentation'\n",
                 'packages/domain-task/src/ok.ts': "import type { Task } from './task'\n"
             }
         })
-        const result = runLayerBoundaries({ root, headConfig: BASE_CONFIG })
+        const result = run(root)
         expect(result.ok).toBe(false)
         const text = result.violations.join('\n')
         expect(text).toContain('packages/presentation 禁引')
@@ -308,16 +353,59 @@ describe('六道校验（fixture 根注入）', () => {
         expect(text).not.toContain('packages/domain-task/src/ok.ts')
     })
 
-    it('HEAD 无基线（首建）⇒ 跳过条目数比对并显式说明（不静默）', () => {
+    it('M3-① base 有该文件 + 当前多一条 ⇒ 红（集合比对真的在跑）', () => {
         const root = makeRoot({
             config: BASE_CONFIG,
-            files: {
-                'apps/web/src/data-plane.ts': INFRA_IMPORT,
-                'apps/web/src/feature.ts': INFRA_IMPORT
+            files: { ...BASE_FILES, 'apps/web/src/extra.ts': INFRA_SYNC }
+        })
+        const result = run(root, {
+            status: 'ok',
+            config: {
+                ...BASE_CONFIG,
+                legacy: { baseline: { runtime: 0, type: 0 }, entries: [] }
             }
         })
-        const result = runLayerBoundaries({ root, headConfig: null })
-        expect(result.ok).toBe(true)
-        expect(result.notes.join('\n')).toContain('基线首建')
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('条目集合增加（只许减）')
+    })
+
+    it('M3-② base 无该文件（首建）⇒ 允许建立 + 打印 note；声明数不符 ⇒ 红', () => {
+        const root = makeRoot({ config: BASE_CONFIG, files: BASE_FILES })
+        const firstTime = run(root, { status: 'missing-file' })
+        expect(firstTime.ok).toBe(true)
+        expect(firstTime.notes.join('\n')).toContain('基线首建')
+
+        const drift = makeRoot({
+            config: {
+                ...BASE_CONFIG,
+                legacy: { baseline: { runtime: 9, type: 0 }, entries: [ENTRY_FEATURE] }
+            },
+            files: BASE_FILES
+        })
+        const driftResult = run(drift, { status: 'missing-file' })
+        expect(driftResult.ok).toBe(false)
+        expect(driftResult.violations.join('\n')).toContain('基线首建但声明数与实况不符')
+    })
+
+    it('M3-③ 取不到 base ref ⇒ fail-closed 红（不许退回跳过）', () => {
+        const root = makeRoot({ config: BASE_CONFIG, files: BASE_FILES })
+        const result = run(root, { status: 'unresolved' })
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('取不到基线 ref')
+    })
+
+    it('3b：assembly.baseline 声明与实际不符 ⇒ 红', () => {
+        const root = makeRoot({
+            config: {
+                ...BASE_CONFIG,
+                assembly: { ...BASE_CONFIG.assembly, baseline: { patterns: 7, matched: 5 } }
+            },
+            files: BASE_FILES
+        })
+        const result = run(root)
+        expect(result.ok).toBe(false)
+        const text = result.violations.join('\n')
+        expect(text).toContain('assembly.baseline 不符：patterns 声明 7 实际 1')
+        expect(text).toContain('assembly.baseline 不符：matched 声明 5 实际 1')
     })
 })
