@@ -2,7 +2,7 @@
 
 # ADR：DDD 业务收敛的三条边界（组合根 / 内核 / 判定归属）
 
-- 状态：**提议**（待 PM 拍板 D1–D8，见评审报告 §七）
+- 状态：**已接受（待落地）**：D1–D8 已由 PM 2026-12-04 裁定（见评审报告 §七）；P0（守卫 + 权威基线）已落地，P1–P3a 待落地
 - 更新：2026-12-04
 - Owner：arch-designer（`T821`）
 - 指针：`docs/prds/2026-12-04-ddd-convergence.md` · `docs/reports/2026-12-04-ddd-convergence-review.md`（逐条结论 / 基线表 / AC 修订）
