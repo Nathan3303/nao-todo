@@ -27,8 +27,10 @@ jobs:
         runs-on: ubuntu-latest
         timeout-minutes: 15
         # 层边界守卫的基线取自**目标分支**（不是被测提交自身）：取不到 base ⇒ 守卫 fail-closed 红
+        # · PR 事件：`origin/<base_ref>`（如 origin/main）
+        # · push 事件：`github.event.before`（上一个提交；强推时为全 0 ⇒ rev-parse 失败 ⇒ 红，正好 fail-closed）
         env:
-            LAYER_BOUNDARIES_BASE_REF: origin/${{ github.base_ref || 'main' }}
+            LAYER_BOUNDARIES_BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref || 'main') || github.event.before }}
         steps:
             - name: Checkout
               uses: actions/checkout@v7

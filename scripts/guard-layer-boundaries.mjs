@@ -29,12 +29,14 @@
  *     1b. **模块集合双向相等**（M1）：条目的 `modules` 必须与实况**完全相同** —— 同文件换模块
  *         （未登记 ⇒ 红）或新增模块（多出 ⇒ 红）都算基线失真；只按 `file` 取条目会被两者绕过。
  *  2. 失效即红：legacy 条目在当前代码已无命中（或 kind 已变）⇒ 红，须删/改条目；
- *  3. 与 **base ref**（`LAYER_BOUNDARIES_BASE_REF`，默认 `origin/main`；CI 取 PR 的 base）上的
- *     基线比**条目集合**（键 = `file::kind`）—— 新增即红、删除天然允许（M2：只比数量会被
- *     「删旧 + 增新」换位绕过）。⚠️ ⛔ 不用 `HEAD`：CI 里 HEAD = 被测提交自身，同提交带
- *     「代码 + 条目」会恒绿（M3）。**取不到 base ref ⇒ fail-closed 红**（不许退回跳过）；
- *     base 里没有该文件 = 基线首建特例 ⇒ 允许建立，但必须与 JSON 声明基线数一致并打印 note。
- *     3b. `assembly.baseline`（`patterns` / `matched`）必须与实际一致（声明漂移即红）。
+ *  3. 与 **base ref**（`LAYER_BOUNDARIES_BASE_REF`；CI：PR 事件取 `origin/<base_ref>`、push 事件取
+ *     `github.event.before`）上的基线比**条目集合**（键 = `file::kind`）—— 新增即红、删除天然允许
+ *     （M2：只比数量会被「删旧 + 增新」换位绕过）。⚠️ ⛔ 不用 `HEAD`：CI 里 HEAD = 被测提交自身，
+ *     同提交带「代码 + 条目」会恒绿（M3）。**取不到 base ref ⇒ fail-closed 红**（不许退回跳过）；
+ *     base **无该路径** = 基线首建特例 ⇒ 允许建立，但须与 JSON 声明基线数一致并打印 note；
+ *     base **有该文件但 JSON 损坏** ⇒ fail-closed 红（不得当成首建，否则损坏基线会被静默绕过）。
+ *     3b. **assembly 模式清单**相对 base 只许减（新增装配口即红、删除允许）。`matched`（当前命中数）
+ *         由守卫自算 ⇒ **不落盘、不参与判定**（只 note 打印），否则 P1 建 `ports/**` 会莫名红。
  *  4. 同一 `(file, specifier)` 不得同时出现在 `assembly` 与 `legacy`；
  *  5. `components/**` 不得 import `assembly` 清单中的文件（防门面退化成第二个装配入口）；
  *  6. 扫到 0 个源文件 ⇒ 判失败（防根路径写错恒绿，同 `guard:gate-pathspec` 教训）。
@@ -288,7 +290,7 @@ export const DEFAULT_BASE_REF = 'origin/main'
  * @param {string} root 仓库根
  * @param {string} configPath 仓库相对路径
  * @param {string} baseRef 例如 `origin/main`
- * @returns {{ status: 'ok', config: any } | { status: 'missing-file' } | { status: 'unresolved' }}
+ * @returns {{ status: 'ok', config: any } | { status: 'missing-file' } | { status: 'invalid' } | { status: 'unresolved' }}
  *   `unresolved` = base ref 本身取不到（缺 fetch ⇒ fail-closed）；`missing-file` = base 无该文件（基线首建特例）
  */
 export const readBaseBaseline = (root, configPath, baseRef) => {
@@ -303,11 +305,16 @@ export const readBaseBaseline = (root, configPath, baseRef) => {
     } catch {
         return { status: 'unresolved' }
     }
+    let raw
     try {
-        const raw = git(['show', `${baseRef}:${configPath}`])
-        return { status: 'ok', config: JSON.parse(raw) }
+        raw = git(['show', `${baseRef}:${configPath}`])
     } catch {
         return { status: 'missing-file' }
+    }
+    try {
+        return { status: 'ok', config: JSON.parse(raw) }
+    } catch {
+        return { status: 'invalid' }
     }
 }
 
@@ -482,6 +489,11 @@ export const runLayerBoundaries = (options = {}) => {
         violations.push(
             `取不到基线 ref（${baseRef}）：fail-closed（CI 需 fetch-depth 0 或显式 fetch base；⛔ 不许退回「跳过比对」）`
         )
+    } else if (base.status === 'invalid') {
+        violations.push(
+            `基线 JSON 解析失败（fail-closed）：${baseRef}:${configPath} 内容损坏` +
+                '（⛔ 不得降级为「基线首建」，否则损坏的基线会被静默绕过）'
+        )
     } else if (base.status === 'missing-file') {
         // 基线首建特例：base 里没有该文件 ⇒ 允许建立，但必须与 JSON 声明的基线数一致，并显式打印
         const declared = config?.legacy?.baseline ?? {}
@@ -516,18 +528,26 @@ export const runLayerBoundaries = (options = {}) => {
         )
     }
 
-    // —— 校验 3b：assembly.baseline 自洽（声明数必须与实际一致，防「只展示不校验」漂移） ——
-    const declaredPatterns = config?.assembly?.baseline?.patterns
-    const declaredMatched = config?.assembly?.baseline?.matched
-    if (declaredPatterns !== patterns.length) {
-        violations.push(
-            `assembly.baseline 不符：patterns 声明 ${declaredPatterns} 实际 ${patterns.length}`
+    // —— 校验 3b：assembly **模式清单**相对 base 只许减（新增装配口即红；删除允许） ——
+    // ⛔ `matched`（当前命中数）由守卫自算，写进 JSON 强制相等只会产生手抄 churn（P1 建 ports/** 就红），
+    //    故不落盘、不参与判定，仅以 note 打印；真正要挡的是「悄悄给某个文件/目录新开装配口」。
+    notes.push(
+        `assembly：模式 ${patterns.length} 条 / 当前命中 ${counts.assembly.total}` +
+            '（matched 仅展示，不参与判定）'
+    )
+    if (base.status === 'ok') {
+        const basePatterns = new Set(
+            (base.config?.assembly?.patterns ?? []).map((item) => item.file)
         )
-    }
-    if (declaredMatched !== counts.assembly.total) {
-        violations.push(
-            `assembly.baseline 不符：matched 声明 ${declaredMatched} 实际 ${counts.assembly.total}`
-        )
+        const addedPatterns = patterns
+            .map((item) => item.file)
+            .filter((file) => !basePatterns.has(file))
+        if (addedPatterns.length > 0) {
+            violations.push(
+                `assembly 模式增加（只许减）：相对 ${baseRef} 新增 [${addedPatterns.join(', ')}]` +
+                    '（新开装配口必须走 PR 评审，不得同批顺手登记）'
+            )
+        }
     }
 
     // —— 校验 5：components/** 不得 import assembly 清单中的文件 ——

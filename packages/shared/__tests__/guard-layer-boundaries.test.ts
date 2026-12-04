@@ -67,17 +67,13 @@ const ENTRY_FEATURE = {
 const BASE_OK = {
     status: 'ok' as const,
     config: {
-        assembly: {
-            baseline: { patterns: 1, matched: 1 },
-            patterns: [{ file: 'apps/web/src/data-plane.ts' }]
-        },
+        assembly: { patterns: [{ file: 'apps/web/src/data-plane.ts' }] },
         legacy: { baseline: { runtime: 1, type: 0 }, entries: [ENTRY_FEATURE] }
     }
 }
 
 const BASE_CONFIG = {
     assembly: {
-        baseline: { patterns: 1, matched: 1 },
         patterns: [{ file: 'apps/web/src/data-plane.ts', role: 'composition-root' }]
     },
     legacy: {
@@ -394,18 +390,87 @@ describe('六道校验（fixture 根注入）', () => {
         expect(result.violations.join('\n')).toContain('取不到基线 ref')
     })
 
-    it('3b：assembly.baseline 声明与实际不符 ⇒ 红', () => {
+    it('M1-c：登记 A+B、实际只用 A（**减模块**）⇒ 红（已失效）', () => {
         const root = makeRoot({
             config: {
                 ...BASE_CONFIG,
-                assembly: { ...BASE_CONFIG.assembly, baseline: { patterns: 7, matched: 5 } }
+                legacy: {
+                    baseline: { runtime: 1, type: 0 },
+                    entries: [
+                        {
+                            ...ENTRY_FEATURE,
+                            modules: [
+                                '@nao-todo/infrastructure/src/persistence-sync/sync-service',
+                                '@nao-todo/infrastructure/src/persistence-local/db/local-database'
+                            ]
+                        }
+                    ]
+                }
             },
             files: BASE_FILES
         })
         const result = run(root)
         expect(result.ok).toBe(false)
-        const text = result.violations.join('\n')
-        expect(text).toContain('assembly.baseline 不符：patterns 声明 7 实际 1')
-        expect(text).toContain('assembly.baseline 不符：matched 声明 5 实际 1')
+        expect(result.violations.join('\n')).toContain(
+            '已失效 [@nao-todo/infrastructure/src/persistence-local/db/local-database]'
+        )
+    })
+
+    it('base 侧 JSON 损坏（invalid）⇒ fail-closed 红（不得降级为「首建」）', () => {
+        const root = makeRoot({ config: BASE_CONFIG, files: BASE_FILES })
+        const result = run(root, { status: 'invalid' })
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('基线 JSON 解析失败（fail-closed）')
+    })
+
+    it('3b：assembly **新增 pattern** ⇒ 红（相对 base 只许减）', () => {
+        const root = makeRoot({
+            config: {
+                ...BASE_CONFIG,
+                assembly: {
+                    patterns: [
+                        { file: 'apps/web/src/data-plane.ts', role: 'composition-root' },
+                        { file: 'apps/web/src/components/leak.ts', role: 'sneaky' }
+                    ]
+                }
+            },
+            files: BASE_FILES
+        })
+        const result = run(root)
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain(
+            'assembly 模式增加（只许减）：相对 origin/main 新增 [apps/web/src/components/leak.ts]'
+        )
+    })
+
+    it('3b：assembly **删除 pattern** ⇒ 绿（允许，删除不是新增）', () => {
+        // 只保留 legacy 命中；base 里那条被删的模式（`ports/gone.ts`）当前已无命中 ⇒ 删除合法
+        const root = makeRoot({
+            config: { assembly: { patterns: [] }, legacy: BASE_CONFIG.legacy },
+            files: { 'apps/web/src/feature.ts': INFRA_SYNC }
+        })
+        const result = run(root, {
+            status: 'ok',
+            config: {
+                assembly: { patterns: [{ file: 'apps/web/src/ports/gone.ts' }] },
+                legacy: BASE_CONFIG.legacy
+            }
+        })
+        expect(result.violations).toEqual([])
+        expect(result.ok).toBe(true)
+    })
+
+    it('需改 3：push 场景 base = `event.before` 取不到（全 0 / 不存在）⇒ 红（fail-closed）', () => {
+        const root = makeRoot({ config: BASE_CONFIG, files: BASE_FILES })
+        const result = run(root, { status: 'unresolved' })
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('取不到基线 ref')
+    })
+
+    it('matched 不参与判定：命中数变化不产生违规（只 note）', () => {
+        const root = makeRoot({ config: BASE_CONFIG, files: BASE_FILES })
+        const result = run(root)
+        expect(result.ok).toBe(true)
+        expect(result.notes.join('\n')).toContain('matched 仅展示，不参与判定')
     })
 })
