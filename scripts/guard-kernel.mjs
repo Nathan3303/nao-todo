@@ -52,9 +52,12 @@ export const KERNEL_SYMBOLS = [
 ]
 
 const SOURCE_EXTS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.vue']
-/** 测试文件与脚本夹具不参与「禁深路径 / shared 符号」扫描（夹具里会**故意**写反例文本） */
-const isTestFile = (file) =>
-    file.includes('/__tests__/') || file.endsWith('.test.ts') || file.endsWith('.spec.ts')
+/**
+ * 反例夹具：守卫**自身**的夹具里会故意写违规文本（深路径 / 内核符号 / shim 再导出）。
+ * ⚠️ 只豁免这一个文件 —— ⛔ 不要退回「整个 `__tests__` 目录跳过」：那会顺带豁免全仓所有测试
+ * （以后有人在测试里写深路径 / 定义内核符号就无人管）。新增豁免须 arch 同意。
+ */
+const EXEMPT_FIXTURE_FILES = new Set(['packages/shared/__tests__/guard-kernel.test.ts'])
 const IGNORE_DIRS = new Set(['node_modules', 'dist', 'out', 'build', 'coverage', '.git', '.vite-hooks'])
 
 /**
@@ -193,7 +196,7 @@ export const runKernelGuard = (options = {}) => {
         repoFiles.push(...walkSources(root, top))
     }
     for (const file of repoFiles) {
-        if (isTestFile(file)) continue
+        if (EXEMPT_FIXTURE_FILES.has(file)) continue
         const source = readFileSync(join(root, file), 'utf8')
         for (const match of source.matchAll(/from\s*(['"])(@nao-todo\/kernel\/[^'"]+)\1/g)) {
             violations.push(`kernel 禁深路径导入：${file} → '${match[2]}'（只许 @nao-todo/kernel）`)
@@ -213,7 +216,7 @@ export const runKernelGuard = (options = {}) => {
         `export\\s+(?:declare\\s+)?(?:type|interface|class|const|let|var|function|enum)\\s+(${KERNEL_SYMBOLS.join('|')})\\b`
     )
     for (const file of walkSources(root, 'packages/shared')) {
-        if (isTestFile(file)) continue
+        if (EXEMPT_FIXTURE_FILES.has(file)) continue
         const source = readFileSync(join(root, file), 'utf8')
         const defined = symbolRe.exec(source)
         if (defined) {
