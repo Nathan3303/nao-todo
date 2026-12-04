@@ -1,6 +1,6 @@
 # T832 · P1 收口：27 处逐文件去向表 + 端口设计
 
-- 状态：**建议稿（待 PM 复核；P1 未开工）**
+- 状态：**已落地（P1 全部三段合并前留痕；2026-12-04）** —— 提交 1 `5d9815c2`、提交 2 `decb8387`、提交 3（本文档终态回写）
 - 日期：2026-12-04 · Owner：arch-designer（`T832`）· 上游：`T821` 评审 `docs/reports/2026-12-04-ddd-convergence-review.md` · ADR `docs/adr/2026-12-04-ddd-convergence-boundaries.md`
 - 基线：P0 守卫 `fdf8bb46`（+ `92ef968f` 的注释掩码），`runtime 27 = web 25 + desktop 2`、`type 2`、`assembly 5`
 - 口径：**本表是 P1 的实现依据**；任何一行改走法需先改本表（否则会出现第三套入口）
@@ -250,24 +250,67 @@ export type {
 6. 端口实例**不要做成 Vue 响应式**（别在端口里包 `ref`）；响应式唯一来源仍是 `use-sync-status` 的 `subscribe`，否则会出现第二套状态。
 7. `sync-refresh-runtime.ts` / `bootstrap-local-data.ts` 的做法是「**实现移入 ports + 原路径 re-export**」，⛔ 不要两份实现、⛔ 不要改调用点路径（`data-plane.ts`、`AppRoot.vue`、`routes.ts` 一行都不动）。
 8. 顺序硬约束不许动：`bootstrapLocalData` 早于 `syncService.start()`；`restoreMirrorStatus()` 早于 `start()`；登出 `revokeOfflineEntry → userStore.clear → clearCredentials → onSessionBoundary → broadcast`。端口只是换调用点，不重排。
-9. 收口节奏：**每次只改一组**并跑 `LAYER_BOUNDARIES_BASE_REF=origin/main pnpm run guard:layer-boundaries`，确认 runtime 逐格下降（27 → 21 → 7 → 0）；⛔ 不要一次全改完再看总数（出错无法定位）。
+9. 收口节奏：**每次只改一组**并跑 `LAYER_BOUNDARIES_BASE_REF=origin/main pnpm run guard:layer-boundaries`，确认 runtime 逐格下降；⛔ 不要一次全改完再看总数（出错无法定位）。
+    > **实测节奏（2026-12-04 落地）**：`27 → 19`（提交 1：A 组 6 处 + `#19`/`#20` 实现搬迁同批清零）→ `0`（提交 2：B 组 20 处 + C 组整切换同批）。
+    > `27 → 21 → 7 → 0` 只是**顺序建议**，唯一硬数是**起点 27 / 终态 0**；中间落点由「代码 + 条目 + baseline 同批」的机械约束决定。
 10. desktop 侧：能复用的端口写 **一行 re-export**（`export * from '@nao-todo/webapp/src/hooks/usecases/ports/x'`），只有解锁 / 续期 / 可见性差异才各自实现；`unlock-gate` / `initial-sync-gate` 必须先抽 hook 再接线（它们现在是组件直连）。
 
 ---
 
-## 七、终态与守卫口径（P1 合并后的期望输出）
+## 七、终态与守卫口径（**P1 已落地实测** · 2026-12-04）
+
+### 7.1 终态输出
 
 ```text
-files 41（扫描 27x）· assembly 12（web 9 / desktop 3）· type 0 · runtime 0
+files 12（扫描 291）· assembly 12（web 9 / desktop 3）· type 0（web 0 / desktop 0）· runtime 0（web 0 / desktop 0）
+说明：基线比对：origin/main 条目 29 → 当前 0（键 = file::kind；删除允许，新增即红）
 说明：assembly：模式 7 条 / 当前命中 12（matched 仅展示，不参与判定）
-OK
+OK - 边界口径与基线一致（legacy 只减不增）
 ```
 
-> 计数来源：web 侧 7 个端口文件各引 infra ⇒ 命中 +7（2+7=9）；desktop 侧端口若为一行 re-export 则不含 infra ⇒ 仍 3（`AppRoot.vue` / `binding.ts` / `use-desktop-session-renewal.ts`）；desktop 若某端口必须自实现，则每个 +1 文件 / +1 命中（届时 note 里会显示）。
+`legacy.entries = []`（29 → 0：runtime 27 + type 2 全清）；`legacy.baseline = {runtime:0, type:0, web:0, desktop:0, typeWeb:0, typeDesktop:0}`。
 
-- `legacy.entries` = **0**（29 → 0：27 runtime + 2 type 全清）；`legacy.baseline` = `{runtime:0, type:0, web:0, desktop:0, typeWeb:0, typeDesktop:0}`。
-- `grep -rn "@nao-todo/infrastructure" apps/web/src apps/desktop/src/renderer/src` 的命中**只剩** assembly 清单内文件（web：`data-plane.ts`、`hooks/usecases/binding.ts`、`hooks/usecases/ports/**`；desktop：`AppRoot.vue`、`hooks/usecases/binding.ts`、`hooks/use-desktop-session-renewal.ts`、`hooks/usecases/ports/**`）。
-- AC4 的「`grep` 复核」按此口径写：**命中文件集合 ⊆ assembly 清单**，不是「只剩 2 处」。
+### 7.2 `files` 的**口径定义**（必读：本表早期写「files 41」是误算，不存在 29 个漏收文件）
+
+> `files` = **有 `@nao-todo/infrastructure` 命中的文件数**（守卫 `counts.files = hits.size`），**不是**扫描文件总数。
+> 扫描面单独成项（`scanned`，实测 **291**）。因此终态 `files = assembly 命中 12 + legacy type 0 + legacy runtime 0 = 12`。
+> 早期版本写「files 41（扫描 27x）」把**扫描面**与**命中数**混为一谈；`29` 是 P0 基线里的 legacy 条目数（已全部清零），
+> 与 `files` 无关 —— 看到 41 与 12 的差不要误判为漏收。
+
+### 7.3 AC4 的 `grep` 复核快照（**命中集合 = assembly 清单**，不是「只剩 2 处」）
+
+```text
+$ grep -rln "@nao-todo/infrastructure" apps/web/src apps/desktop/src/renderer/src \
+    --include=*.ts --include=*.vue | grep -v __tests__   # 12 文件
+apps/desktop/src/renderer/src/AppRoot.vue                    ← assembly: renderer-root
+apps/desktop/src/renderer/src/hooks/usecases/binding.ts      ← assembly: port-binding
+apps/desktop/src/renderer/src/hooks/use-desktop-session-renewal.ts ← assembly: adapter
+apps/web/src/data-plane.ts                                   ← assembly: composition-root
+apps/web/src/hooks/usecases/binding.ts                       ← assembly: port-binding
+apps/web/src/hooks/usecases/ports/bootstrap.ts               ← assembly: port-impl
+apps/web/src/hooks/usecases/ports/conflict.ts                ← assembly: port-impl
+apps/web/src/hooks/usecases/ports/history.ts                 ← assembly: port-impl
+apps/web/src/hooks/usecases/ports/preference.ts              ← assembly: port-impl
+apps/web/src/hooks/usecases/ports/session.ts                 ← assembly: port-impl
+apps/web/src/hooks/usecases/ports/sync-refresh.ts            ← assembly: port-impl
+apps/web/src/hooks/usecases/ports/sync.ts                    ← assembly: port-impl
+```
+
+- 命中 12 = assembly 模式当前命中 12（web 9 / desktop 3）⇒ **`命中集合 ⊆ assembly 清单`成立**（AC4 口径）。
+- desktop 侧 7 个端口文件与 2 个门面镜像都是**一行 re-export**（不含 infra 说明符）⇒ 不新增命中。
+
+### 7.4 落地期对本表的 6 处口径修正（实现依据以本节为准）
+
+| #   | 位置                | 原文                                                     | 落地口径                                                                               | 理由                                                                                                                                                                  |
+| --- | ------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | §2.1 `syncPort`     | 无 `pullAll`                                             | +`pullAll(): Promise<SyncRunResult>`                                                   | D2「重建本地数据」原用 `import()` 取 `pullAll`；不进端口就只能让 desktop hook 直连 infra（新越界）。与 `start()` 不并发连调（共用串行门）。                           |
+| 2   | §2.2 `sessionPort`  | `selfHealLegacyCipher()` / `LegacyCipherHealResult`      | `selfHealLegacyCipher(userId: string)` / `LegacyCipherSelfHealOutcome`                 | 门内必须传 `userId.value`（端口内部取 `currentUserId` 在门内可能为空 ⇒ 重建语义破）；类型名按 infra 实际导出。                                                        |
+| 3   | §2.5 `conflictPort` | 7 方法；`retryLocal: …ConflictRetryResult \| null`       | 8 方法（+`objectCount(items)`）；`retryLocal: Promise<ConflictResolutionResult>`       | `#3 ux.objectCount` 需要一个不直连 infra 的计数入口；`ConflictRetryResult` 类型不存在，infra 无 null 分支。                                                           |
+| 4   | §2.8 门面导出       | `clearSessionCredentials()` / `wipeLocalDataOnSignOut()` | `clearCredentials()` + `resolveUserIdFromJwt()`；**不纳入** `wipeLocalDataOnSignOut()` | 命名按 arch D4②（与端口同名同义，5 步 vs 2 步在文件头写明）；`#13` 第一步需要 `resolveUserIdFromJwt`；`sign-out-wipe.ts` 无 infra 引用 ⇒ 加进门面只会是零调用死出口。 |
+| 5   | §2.8 文件清单       | 仅 web 2 个门面                                          | + desktop 镜像 `hooks/{session,preference}-facade.ts`（各一行 re-export）              | `@/hooks` 别名先于 `@` 命中 ⇒ web 组件里的 `@/hooks/*-facade` 在桌面构建解析到 desktop 目录；缺则 `desktop:build` 直接红（实测 `[vite:load-fallback]`）。             |
+| 6   | §七 计数            | `files 41`                                               | `files 12` + 口径定义（见 §7.2）                                                       | 见上：`files` 是**命中数**不是扫描面。                                                                                                                                |
+
+> 另：desktop 两个 gate 抽出的 hook 以**相对路径**（`../hooks/use-*-gate`）被 `.vue` 引用 —— 根 `vite.config.ts` 只配了 `@ → apps/web/src`，测试环境没有桌面 `@/hooks` 别名；相对路径在「桌面构建」与「根 vitest」两边都正确（不影响 `@/hooks/usecases/**` 的既有装配缝语义）。
 
 ---
 
