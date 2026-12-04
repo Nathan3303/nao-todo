@@ -5,6 +5,15 @@
 
 ## 一、当前批次（在制）
 
+**🔧 2026-12-04 DDD 业务收敛治理（`refactor` · 立项 · Issue #421）** — 用户 2026-12-04 决策：**丢弃「队列共同维护一个业务包 / 跨仓 npm 复用」，只做本仓收敛**；**arch 必参与**（划界与 P3b 评估）。
+
+- **PRD**：`docs/prds/2026-12-04-ddd-convergence.md`（9 模块 / AC1–AC10 / 四批 P0→P1(A+B)→P2→P3a；P3b 仅评估）。
+- **基线（PM 静态体检，非测试 LOC）**：domain **6,953** · infra **15,508**（`persistence-sync` 6,762 / `persistence-local` 4,820）· web **28,553** · desktop 4,640。领域层：6 上下文包 / 实体 19 / 值对象 29 / 领域服务 13 / 用例 40 / 仓储接口 13。
+- **三层溢出**：① 展示层穿刺持久化 **27 处**（29 引用 − 2 合法装配：`binding.ts` / `data-plane.ts`）② 内核被埋（`shared` 8,900 行，内核候选 `types`+`valueobjects`+`constants` = **538 行**）③ 同步判定住在 infra（6,762 行）· 守卫仅 3 条，无「展示层禁引持久化」「领域层禁引 infra」。
+- **派单**：`T821` arch-designer（✅ 2026-12-04 已派，8 问评估：边界方向 / P1 分组 / 门面层位置 / 内核抽取 / P3a 判定清单 / P3b 代价 / 白名单机制 / owner 划分）。产物 `docs/reports/2026-12-04-ddd-convergence-review.md`（untracked）。
+- **下一步**：arch 回执 → PM 出开工确认卡（含分批与验收判据）→ 用户确认后派 P0（守卫 + 白名单 + 清 2 处死导入）。
+- **PR/Issue**：Issue **#421** OPEN · 尚无分支（待开工）。
+
 **🔧 2026-12-03 仓储读取性能根因（`feat` · ✅ 已合并（squash a1e1f04d）+ 已发版 v1.22.4 · Issue #376）** — 分支 `feat/376-repo-list-index-pushdown`（自 `origin/main` `074db0b8`，HEAD `2f00017e`）；用户 2026-12-03「开工」= 开工确认通过（轻通道，无 9 模块 PRD）；后经 arch 判定需 Dexie v6 迁移 ⇒ 用户批准升 `feat` 全通道。
 
 - **✅ 收口结论（2026-12-03，T818 PASS）**：QA 四轮（T812 REJECT → T814 PASS → T816 PASS → T818 PASS）含两轮返工后全部通过，**无未过项**。最终数字（QA 同批口径）：首屏 `limit=100` 988→**333ms**（mat=100 / decrypt=200 / count=1）· 项目视图 46000→**10200 行** @134ms · `state=todo` 17000→15334 @232ms · `limit=50000` **0.90**（不回归）· 内容搜索 **0.95**（比改前更快）· 深页 `page=20`（offset 1900）**20845 → 806ms**（`PAGED_OFFSET_MAX=100` 超限整读）· 7 翻页形态与 28 查询形态 ids/total 与基线全等。门禁：全仓 **501 文件 / 4055 例 / 0 红** · `vp check` **0 error / 1660 文件** · 六守卫 rc=0 · 移动端 **0 行** · v6 无 v7 · 公开契约零改动。
