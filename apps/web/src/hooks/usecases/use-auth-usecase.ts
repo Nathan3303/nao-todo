@@ -1,5 +1,4 @@
 import { AuthService, AuthStore, AuthUseCase } from '@nao-todo/domain-identity'
-import { useAuthRepository } from '@nao-todo/infrastructure/src/persistence-go/identity/auth-repo-impl'
 import { getRequesterImpl } from '@nao-todo/shared/requester'
 import { recordShellError } from '@/error-observability'
 import { useCaseBinding } from '@/hooks/usecases/binding'
@@ -32,7 +31,7 @@ const reportCheckInConflict = (event: {
  */
 export const useAuthUseCase = (store: AuthStore) => {
     const requester = getRequesterImpl()
-    const authRepo = useAuthRepository(requester)
+    const authRepo = useCaseBinding.createAuthRepository(requester)
     const authDomain = new AuthService(authRepo)
     const useCase = new AuthUseCase(authDomain, store, reportCheckInConflict)
     return useCaseBinding.decorateAuthUseCase?.(useCase) ?? useCase

@@ -13,7 +13,7 @@
  *                 —— 那正是「非任务类型冲突只显示记录 ID」的根因（DEF-134）。
  *              纯函数（无 Vue / 无 DOM），数据读取由 `useConflictUx` 注入（DI 唯一入口）。
  */
-import type { ConflictListItem } from '@nao-todo/infrastructure/src/persistence-sync/conflict-journal'
+import type { ConflictListItem } from '@/hooks'
 
 /** 标题来源（当前行可读名 + 父任务名）；取不到为 `null` */
 export interface ConflictTitleSource {

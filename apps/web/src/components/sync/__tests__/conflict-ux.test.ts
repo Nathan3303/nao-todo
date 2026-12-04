@@ -107,7 +107,10 @@ const hooksMock = vi.hoisted(() => ({
 }))
 
 vi.mock('@/hooks', async () => {
-    const { ref } = await import('vue')
+    const { computed, ref } = await import('vue')
+    // 421 P1：`limit` / `canRetry` / `objectCount` 由 `useConflictUx` 提供 ⇒ 夹具用**真实**判据
+    const { CONFLICT_JOURNAL_LIMIT, canRetryLocalConflict, conflictObjectCount } =
+        await import('@nao-todo/infrastructure/src/persistence-sync/conflict-journal')
     // ⚠️ 工厂被提升到文件顶部 ⇒ 不得引用顶层 `defaultStatus`（TDZ）；此处内联默认态
     const status = ref<MockSyncStatus>({
         syncing: false,
@@ -125,8 +128,9 @@ vi.mock('@/hooks', async () => {
     const run = vi.fn()
     const loadedCount = ref(0)
     // T165/W3：ConflictList 经 `@/hooks` 取 `useConflictUx`（整模块 mock ⇒ 必须补本项，否则挂载即报错）
+    const conflictItems = ref([])
     const conflict = {
-        items: ref([]),
+        items: conflictItems,
         folded: ref(false),
         foldedReason: ref(null),
         loading: ref(false),
@@ -138,6 +142,9 @@ vi.mock('@/hooks', async () => {
         compare: vi.fn(async () => {}),
         keepServer: vi.fn(async () => {}),
         retryLocal: vi.fn(async () => {}),
+        limit: CONFLICT_JOURNAL_LIMIT,
+        canRetry: canRetryLocalConflict,
+        objectCount: computed(() => conflictObjectCount(conflictItems.value)),
         resolveTagName: () => undefined,
         resolveProjectName: () => undefined
     }

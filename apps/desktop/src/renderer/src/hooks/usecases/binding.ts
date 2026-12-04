@@ -5,6 +5,10 @@ import type {
     UpdatePasswordViewObject
 } from '@nao-todo/domain-identity'
 import type { UseCaseBinding } from '@nao-todo/webapp/src/hooks/usecases/binding'
+import { useBuiltInProjectRepository } from '@nao-todo/infrastructure/src/built-in/project/repoImpl'
+import { useAuthRepository } from '@nao-todo/infrastructure/src/persistence-go/identity/auth-repo-impl'
+import { newUserConfigRepository } from '@nao-todo/infrastructure/src/persistence-go/identity/user-config-repo-impl'
+import { newUserRepository } from '@nao-todo/infrastructure/src/persistence-go/identity/user-repo-impl'
 import { cryptoService } from '@nao-todo/infrastructure/src/persistence-local/crypto/crypto-service'
 import { deletionService } from '@nao-todo/infrastructure/src/persistence-local/deletion/deletion-service'
 import { initSnowflakeEpoch } from '@nao-todo/infrastructure/src/persistence-sync/epoch'
@@ -51,6 +55,10 @@ export const useCaseBinding: UseCaseBinding = {
     createTagPreferenceRepository: () => newLocalTagPreferenceRepository(),
     createPomodoroRepository: () => newLocalPomodoroRepository(),
     createPomodoroRecordRepository: () => newLocalPomodoroRecordRepository(),
+    createAuthRepository: (requester) => useAuthRepository(requester),
+    createUserRepository: (requester) => newUserRepository(requester),
+    createUserConfigRepository: (requester) => newUserConfigRepository(requester),
+    createBuiltInProjectRepository: () => useBuiltInProjectRepository(),
 
     /**
      * 归档态只读守卫（P3 任务域 + P3b 项目域 / ADR `2026-09-24-project-archive.md` §15.3 / §7.2）

@@ -1,4 +1,12 @@
-import type { AuthUseCase, UserUseCase } from '@nao-todo/domain-identity'
+import type {
+    AuthRepository,
+    AuthUseCase,
+    UserConfigRepository,
+    UserRepository,
+    UserUseCase
+} from '@nao-todo/domain-identity'
+import type { BuiltInProjectRepository } from '@nao-todo/domain-built-in-project'
+import type { Requester } from '@nao-todo/shared'
 import type { PomodoroRecordRepository, PomodoroRepository } from '@nao-todo/domain-pomodoro'
 import type { ProjectPreferenceRepository, ProjectRepository } from '@nao-todo/domain-project'
 import type { TagPreferenceRepository, TagRepository } from '@nao-todo/domain-tag'
@@ -7,6 +15,10 @@ import type {
     TaskCommentRepository,
     TaskRepository
 } from '@nao-todo/domain-task'
+import { useBuiltInProjectRepository } from '@nao-todo/infrastructure/src/built-in/project/repoImpl'
+import { useAuthRepository } from '@nao-todo/infrastructure/src/persistence-go/identity/auth-repo-impl'
+import { newUserConfigRepository } from '@nao-todo/infrastructure/src/persistence-go/identity/user-config-repo-impl'
+import { newUserRepository } from '@nao-todo/infrastructure/src/persistence-go/identity/user-repo-impl'
 import { newLocalPomodoroRecordRepository } from '@nao-todo/infrastructure/src/persistence-local/repos/pomodoro-record-repo-impl'
 import { newLocalPomodoroRepository } from '@nao-todo/infrastructure/src/persistence-local/repos/pomodoro-repo-impl'
 import { newLocalProjectPreferenceRepository } from '@nao-todo/infrastructure/src/persistence-local/repos/project-preference-repo-impl'
@@ -85,6 +97,12 @@ export type UseCaseBinding = {
     createTagPreferenceRepository: () => TagPreferenceRepository
     createPomodoroRepository: () => PomodoroRepository
     createPomodoroRecordRepository: () => PomodoroRecordRepository
+    /** 身份域仓储（远程后端；两端同实现，工厂是唯一注入缝） */
+    createAuthRepository: (requester: Requester) => AuthRepository
+    createUserRepository: (requester: Requester) => UserRepository
+    createUserConfigRepository: (requester: Requester) => UserConfigRepository
+    /** 内建项目仓储（两端同实现） */
+    createBuiltInProjectRepository: () => BuiltInProjectRepository
     decorateAuthUseCase?: (useCase: AuthUseCase) => AuthUseCase
     decorateUserUseCase?: (useCase: UserUseCase) => UserUseCase
     /**
@@ -109,6 +127,10 @@ export const useCaseBinding: UseCaseBinding = {
     createTagPreferenceRepository: () => newLocalTagPreferenceRepository(),
     createPomodoroRepository: () => newLocalPomodoroRepository(),
     createPomodoroRecordRepository: () => newLocalPomodoroRecordRepository(),
+    createAuthRepository: (requester) => useAuthRepository(requester),
+    createUserRepository: (requester) => newUserRepository(requester),
+    createUserConfigRepository: (requester) => newUserConfigRepository(requester),
+    createBuiltInProjectRepository: () => useBuiltInProjectRepository(),
     // C-59 / AC10（ADR-r5）：**web-only** 离线只读闸门；desktop binding 不提供本钩子
     // 阶段二 2A M6：业务 7 域已切本地优先 ⇒ 闸门仅保留身份域 `user`（ADR §5 M4/M5/M6）
     // P3（ADR 2026-09-24 §15.3）：任务域叠加**归档态只读守卫**（与 desktop 同逻辑，两端一致）

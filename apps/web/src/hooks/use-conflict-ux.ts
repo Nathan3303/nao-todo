@@ -6,7 +6,7 @@
  *              会话缺失（未登录）⇒ 不查库，退空面。
  * @see docs/adr/2026-09-24-stage2-both-ends-local-first.md §9.2
  */
-import { ref, type Ref } from 'vue'
+import { computed, ref, type Ref } from 'vue'
 import { useProjectsStore } from '@nao-todo/presentation/project'
 import { useTagsStore } from '@nao-todo/presentation/tag'
 import { localSession } from '@nao-todo/infrastructure/src/persistence-local/session/local-session'
@@ -16,11 +16,24 @@ import {
     compareConflict,
     listConflicts,
     resolveConflictKeepServer,
-    resolveConflictRetryLocal,
+    resolveConflictRetryLocal
+} from '@nao-todo/infrastructure/src/persistence-sync/conflict-journal'
+import {
+    conflictPort,
     type ConflictComparison,
+    type ConflictKind,
     type ConflictListItem,
     type ConflictResolutionResult
-} from '@nao-todo/infrastructure/src/persistence-sync/conflict-journal'
+} from '@/hooks/usecases/ports/conflict'
+
+export type {
+    ConflictComparison,
+    ConflictFieldDiff,
+    ConflictKind,
+    ConflictListItem,
+    ConflictListResult,
+    ConflictResolutionResult
+} from '@/hooks/usecases/ports/conflict'
 
 export interface ConflictUx {
     items: Ref<ConflictListItem[]>
@@ -45,6 +58,12 @@ export interface ConflictUx {
     resolveTagName: (id: string) => string | undefined
     /** DEF-133：`projectId` ⇒ 清单名称（解析不到 ⇒ undefined ⇒ UI 回退「未知清单」） */
     resolveProjectName: (id: string) => string | undefined
+    /** 冲突记账上限（折叠阈值同源；= `conflictPort.limit`，组件不再直连 infra 常量） */
+    limit: number
+    /** 该类型是否提供「保留我的修改」（与数据层 `canRetryLocalConflict` 同一判据） */
+    canRetry: (kind: ConflictKind) => boolean
+    /** 冲突对象数（distinct `table:entityId`，T346 统一计数口径） */
+    objectCount: Ref<number>
 }
 
 export const useConflictUx = (): ConflictUx => {
@@ -60,6 +79,9 @@ export const useConflictUx = (): ConflictUx => {
     const retryFailed = ref(false)
     const keepServerPending = ref(false)
     const keepServerFailed = ref(false)
+
+    /** 冲突对象数（T346 口径由端口提供，组件侧只读 ref） */
+    const objectCount = computed(() => conflictPort.objectCount(items.value))
 
     const currentUserId = (): string => localSession.getCurrentUserId() ?? ''
 
@@ -164,6 +186,9 @@ export const useConflictUx = (): ConflictUx => {
         keepServer,
         retryLocal,
         resolveTagName: (id) => tagsStore.getTag(id)?.name,
-        resolveProjectName: (id) => projectsStore.getProject(id)?.name
+        resolveProjectName: (id) => projectsStore.getProject(id)?.name,
+        limit: conflictPort.limit,
+        canRetry: (kind) => conflictPort.canRetry(kind),
+        objectCount
     }
 }

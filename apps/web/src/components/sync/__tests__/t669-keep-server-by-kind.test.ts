@@ -66,7 +66,10 @@ const hooksMock = vi.hoisted(() => ({
 }))
 
 vi.mock('@/hooks', async () => {
-    const { ref } = await import('vue')
+    const { computed, ref } = await import('vue')
+    // 421 P1：`limit` / `canRetry` / `objectCount` 由 `useConflictUx` 提供 ⇒ 夹具用**真实**判据
+    const { CONFLICT_JOURNAL_LIMIT, canRetryLocalConflict, conflictObjectCount } =
+        await import('@nao-todo/infrastructure/src/persistence-sync/conflict-journal')
     const status = ref<MockSyncStatus>({
         syncing: false,
         lastSyncAt: null,
@@ -79,8 +82,9 @@ vi.mock('@/hooks', async () => {
         paused: false,
         lastError: null
     })
+    const conflictItems = ref([])
     const conflict = {
-        items: ref([]),
+        items: conflictItems,
         folded: ref(false),
         foldedReason: ref(null),
         loading: ref(false),
@@ -91,7 +95,10 @@ vi.mock('@/hooks', async () => {
         refresh: vi.fn(async () => {}),
         compare: vi.fn(async () => {}),
         keepServer: vi.fn(async () => {}),
-        retryLocal: vi.fn(async () => {})
+        retryLocal: vi.fn(async () => {}),
+        limit: CONFLICT_JOURNAL_LIMIT,
+        canRetry: canRetryLocalConflict,
+        objectCount: computed(() => conflictObjectCount(conflictItems.value))
     }
     hooksMock.status = status
     hooksMock.conflict = conflict

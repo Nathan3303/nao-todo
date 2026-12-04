@@ -21,12 +21,7 @@ import type { NueTableColumn } from 'nue-ui'
 import { t, type LocaleKey } from '@nao-todo/shared/locales'
 import { assetUrl } from '@nao-todo/shared/utils/asset-url'
 import { LoadingError } from '@nao-todo/shared/components/loading-error'
-import {
-    canRetryLocalConflict,
-    type ConflictFieldDiff,
-    type ConflictListItem
-} from '@nao-todo/infrastructure/src/persistence-sync/conflict-journal'
-import type { ConflictUx } from '@/hooks'
+import type { ConflictFieldDiff, ConflictListItem, ConflictUx } from '@/hooks'
 import { fieldLabel } from '@nao-todo/shared/utils/conflict-field-labels'
 import {
     DIFF_LABEL_KEY,
@@ -271,11 +266,11 @@ const needsManualRecovery = computed(() => {
 
 /**
  * 「保留我的修改」是否可用（DEF-139：`conflict` / `skipped` 不可自动恢复 ⇒ **不渲染**该按钮）
- * @description 判据与数据层 `canRetryLocalConflict` **同源**，避免"点了才报错"（`retryFailed` 只留作真异常兜底）。
+ * @description 判据与数据层 `canRetryLocalConflict` **同源**（经 `ux.canRetry` 端口转发），避免"点了才报错"（`retryFailed` 只留作真异常兜底）。
  */
 const canRetryLocal = computed(() => {
     const kind = activeItem.value?.kind
-    return kind ? canRetryLocalConflict(kind) : false
+    return kind ? props.ux.canRetry(kind) : false
 })
 
 /**
