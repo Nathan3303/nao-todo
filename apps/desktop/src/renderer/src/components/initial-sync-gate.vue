@@ -10,6 +10,8 @@
  */
 import { LoadingError } from '@nao-todo/shared/components/loading-error'
 import { t } from '@nao-todo/shared/locales'
+// ⛔ 不用 `@/hooks/*`：根 `vite.config.ts` 的 `@` 别名指向 `apps/web/src`，
+//    桌面组件在根 vitest 下会解析错目录（桌面构建有 `@/hooks` 别名、测试环境没有）⇒ 必须走相对路径
 import { useInitialSyncGate } from '../hooks/use-initial-sync-gate'
 
 defineOptions({ name: 'InitialSyncGate' })

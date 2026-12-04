@@ -333,3 +333,16 @@ apps/web/src/hooks/usecases/ports/sync.ts                    ← assembly: port-
 - 未跑全仓测试 / 双端构建（QA 正在跑 P0 复验，按 PM 要求让路）。
 - 未覆盖 P2（kernel 抽取）与 P3a（判定上移）的逐文件清单——两者按批次另出。
 - 未处理 `views/auth/sign-out-wipe.ts` 的「脏队列护栏」业务逻辑归属（属 UX 编排，本批不动）。
+
+---
+
+## 十、观察项（交接后续批次 · 不属 P1）
+
+- **`AppRoot.vue` 是 assembly 里唯一的 `.vue`**（`role = renderer-root`），当前只剩三处接线：
+  `bootstrapLocalData` / `withBootstrapRetry`（启动收敛）、`resolveUserIdFromStoredJwt`（会话）、
+  `startSyncRefreshRuntime` / `stopSyncRefreshRuntime`（刷新运行态）与 `syncTracker.setDirtyListener`
+  （回传监听）。若 **P2（内核抽取）/ P3a（判定上移）继续往根组件上加接线**，建议拆出
+  `AppRoot.composition.ts`（纯 TS 装配面，保持 `AppRoot.vue` 只做渲染与门编排），并同步把该文件
+  登记进 `scripts/layer-boundaries.json` 的 `assembly` 段（新增装配口须走 PR 评审）。
+- **`desktop` 门面镜像的长期形态**：现为 2 个一行 re-export；若 desktop 侧未来出现真实端差异，
+  按 U1 只改镜像文件，⛔ 不回改 web 侧门面（否则出现第三套入口）。
