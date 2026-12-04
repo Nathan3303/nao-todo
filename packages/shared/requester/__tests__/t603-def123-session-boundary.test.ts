@@ -43,11 +43,15 @@ const SKIP_DIRS = new Set([
 const SKIP_PATHS = ['apps/mobile', 'packages/presentation-react']
 const SOURCE_EXT = ['.ts', '.vue']
 
-/** 三条必须走统一入口的会话边界路径（PRD AC5） */
+/**
+ * 三条必须走统一入口的会话边界路径（PRD AC5）
+ * @description 421 P1：桌面解锁门的登出编排从 `.vue` 抽到 `hooks/use-unlock-gate.ts`（组件只剩 UI）
+ *              ⇒ 「桌面解锁门登出」这条路径的观测点随之**下移**到 hook（同一实现、同一入口，未放宽）。
+ */
 const SESSION_BOUNDARY_PATHS = [
     'packages/presentation-identity/src/components/sign-in.vue',
     'apps/web/src/components/settings/use-settings-sign-out.ts',
-    'apps/desktop/src/renderer/src/components/unlock-gate.vue'
+    'apps/desktop/src/renderer/src/hooks/use-unlock-gate.ts'
 ]
 
 const CLEAR_REASON_CALL = 'clearSessionEndReason'

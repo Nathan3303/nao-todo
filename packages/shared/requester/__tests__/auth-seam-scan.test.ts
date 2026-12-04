@@ -13,12 +13,15 @@ import { describe, expect, it } from 'vite-plus/test'
  *       · PM 裁定 ⑦「`guard:auth-seam` 改为测试内源码扫描（≈0.1s）」
  *
  * 判据（扫描非测试源码）：
- * - **R1 执行单点存在且完整**：`apps/web/src/session-end.ts` 存在，且同时含清理矩阵的原语
- *   `revokeOfflineEntry(` / `clearAuthData(` / `localSession.clear(` / `cryptoService.lock(` /
- *   `resetTokenRotation(`。
- * - **R2 清理原语只出现在白名单文件**：`localSession.clear(` / `cryptoService.lock(` /
- *   `resetTokenRotation(` 的文件名 ∈ {`session-end.ts`, `use-settings-sign-out.ts`,
- *   `sign-out-broadcast.ts`, `unlock-gate.vue`, `binding.ts`}（ADR D2 清理矩阵白名单）。
+ * - **R1 执行单点存在且完整**：`apps/web/src/session-end.ts` 存在，且经**统一入口**覆盖清理矩阵：
+ *   `revokeOfflineEntry(` / `clearAuthData(` / `clearCredentials(` / `resetTokenRotation(`
+ *   （421 P1：`localSession.clear` + `cryptoService.lock` 两条原语收进会话端口，单点改为
+ *   `sessionPort.clearCredentials()` ⇒ 本文件的**反向**断言同时保证单点不再直连原语）。
+ * - **R2 清理原语只出现在白名单文件（**按仓库相对路径**，不是 basename）**：
+ *   `localSession.clear(` / `cryptoService.lock(` / `resetTokenRotation(` 的调用文件 ∈
+ *   {`apps/web/src/session-end.ts`, `apps/desktop/.../hooks/usecases/binding.ts`,
+ *   `apps/web/src/hooks/usecases/ports/session.ts`}（ADR D2 矩阵；421 P1 起原语**唯一实现**在端口 impl）。
+ *   扫描前先掩码注释（文档里提到原语名不算调用）。
  * - **R3 请求层 / 同步层零清理**：`packages/shared/requester/**` 与
  *   `packages/infrastructure/src/persistence-sync/**` 不得出现任何清理原语
  *   （`clearAuthData` / `localSession.clear(` / `cryptoService.lock(` / `revokeOfflineEntry(` /
@@ -61,12 +64,16 @@ const SKIP_DIRS = new Set([
 const SKIP_PATHS = ['apps/mobile', 'packages/presentation-react']
 const SOURCE_EXT = ['.ts', '.vue']
 
-const ALLOWED_CLEANUP_FILES = new Set([
-    'session-end.ts',
-    'use-settings-sign-out.ts',
-    'sign-out-broadcast.ts',
-    'unlock-gate.vue',
-    'binding.ts'
+/**
+ * 清理原语白名单（**仓库相对路径**；⛔ 不用 basename —— `session.ts` / `binding.ts` 这类同名文件太多）
+ * @description 421 P1 起 `localSession.clear` + `cryptoService.lock` 的唯一实现是会话端口 impl；
+ *              `session-end` / 设置页登出 / 登出广播 / 解锁门等入口改为经 `sessionPort.clearCredentials()`
+ *              收口 ⇒ 它们**不再**出现在本清单（清单变紧，不是放宽）。
+ */
+const ALLOWED_CLEANUP_PATHS = new Set([
+    'apps/web/src/session-end.ts',
+    'apps/desktop/src/renderer/src/hooks/usecases/binding.ts',
+    'apps/web/src/hooks/usecases/ports/session.ts'
 ])
 
 /**
@@ -141,9 +148,21 @@ const readSources = (roots: string[]): SourceFile[] => {
 /** 匹配调用形态（`.foo(` / `foo(`）；注释中的裸标识符不计入 */
 const callPattern = (name: string): RegExp => new RegExp(`\\.?${name}\\s*\\(`, 'g')
 
+/**
+ * 掩码注释（块注释按字符换空格保留行结构；整行 `//` 注释换空格）
+ * @description 原实现直接扫原文 ⇒ 文件头「本函数 = localSession.clear + cryptoService.lock」这类
+ *              **文档提及**会被当成调用（421 P1 实测假阳性）⇒ 先掩码再判。
+ */
+const maskComments = (text: string): string =>
+    text
+        .replace(/\/\*[\s\S]*?\*\//g, (block) => block.replace(/[^\n]/g, ' '))
+        .split('\n')
+        .map((line) => (/^\s*\/\//.test(line) ? ' ' : line))
+        .join('\n')
+
 const filesCalling = (sources: SourceFile[], name: string): string[] => {
     const pattern = callPattern(name)
-    return sources.filter((file) => pattern.test(file.text)).map((file) => file.path)
+    return sources.filter((file) => pattern.test(maskComments(file.text))).map((file) => file.path)
 }
 
 const basename = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
@@ -190,12 +209,20 @@ describe('AC1/R1：失效执行单点存在且覆盖清理矩阵', () => {
         const required = [
             'revokeOfflineEntry',
             'clearAuthData',
-            'localSession.clear',
-            'cryptoService.lock',
+            // 421 P1：清会话 + 锁 DEK 两条原语收进会话端口，单点调用门面（2 步合一）
+            'clearCredentials',
             'resetTokenRotation'
         ]
         const missing = required.filter((name) => !callPattern(name).test(text))
-        expect(missing, `session-end.ts 缺少清理原语：${missing.join('、')}`).toEqual([])
+        expect(missing, `session-end.ts 缺少清理矩阵步骤：${missing.join('、')}`).toEqual([])
+        // 反向：原语不得在单点内二次实现（唯一实现在端口 impl）
+        const directPrimitives = ['localSession.clear', 'cryptoService.lock'].filter((name) =>
+            callPattern(name).test(text)
+        )
+        expect(
+            directPrimitives,
+            `session-end.ts 不得直连清理原语（应经 sessionPort.clearCredentials()）：${directPrimitives.join('、')}`
+        ).toEqual([])
     })
 
     it('执行单点不得清业务数据/删密钥包（D2 矩阵：留 11 表 + 留 key-bundle）', () => {
@@ -214,11 +241,11 @@ describe('AC1/R2：清理原语只允许出现在白名单文件', () => {
         '%s 的调用文件 ⊆ 白名单',
         (name) => {
             const offenders = filesCalling(sources, name).filter(
-                (path) => !ALLOWED_CLEANUP_FILES.has(basename(path))
+                (path) => !ALLOWED_CLEANUP_PATHS.has(path)
             )
             expect(
                 offenders,
-                `ADR D2 白名单 = ${[...ALLOWED_CLEANUP_FILES].join(' / ')}；越界文件：${offenders.join('、')}`
+                `ADR D2 白名单 = ${[...ALLOWED_CLEANUP_PATHS].join(' / ')}；越界文件：${offenders.join('、')}`
             ).toEqual([])
         }
     )
