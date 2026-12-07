@@ -1,6 +1,9 @@
 /**
- * 冻结快照：`ef72ef40^`（07a171d7）的 `mergeBusinessFields` 原实现。
- * 仅供 `t855-field-merge-parity` 对照，⛔ 禁止复用 / 修改语义（判定已上移 domain）。
+ * 冻结快照：`ef72ef40^`（07a171d7）的旧字段合并实现（**自足文件**）。
+ *
+ * ⛔ 不得改实现、只改 import 以对齐新代码；本文件**不 import** 现行 domain 策略 /
+ *    基础设施的现行实现。仅允许 kernel 的 `valuesEqual`。
+ * ⛔ 禁止复用；仅供 `t855-field-merge-parity` 对照。
  */
 /**
  * 字段级三方合并内核（B 批 M2 / `T677`）
@@ -24,9 +27,21 @@
  * @see docs/prds/2026-11-09-field-level-merge.md（R-1…R-4 / AC1–AC6）
  */
 
-import { isAbsentStamp } from '@nao-todo/domain-task/src/domain/policies'
 import { valuesEqual } from '@nao-todo/kernel'
-import { SYNC_COMPARE_IGNORED_FIELDS } from '../../sync-normalize'
+
+/** 旧版墓碑谓词（自足内联，冻结 `07a171d7`；⛔ 不得 import domain 现行实现） */
+export const isAbsentStamp = (value: string | null | undefined): boolean =>
+    value === null || value === '' || value === void 0
+
+/** 旧版忽略集（自足内联，冻结 `07a171d7`；⛔ 不得 import 基础设施现行实现） */
+const SYNC_COMPARE_IGNORED_FIELDS: ReadonlySet<string> = new Set([
+    'id',
+    'userId',
+    'updatedAt',
+    'syncedServerUpdatedAt',
+    'revision',
+    'baseUpdatedAt'
+])
 
 /** 合并模式：`merge` = 字段级三方；`lww` = 整行赢家退化（同一函数，⛔ 不是第二套算法） */
 export type MergeMode = 'merge' | 'lww'
@@ -268,7 +283,7 @@ const decideGroup = (
  * @param input 基准 / 云端 / 本地 / 合并域 / 模式
  * @returns `merged`（只含合并域字段）+ `conflicts`（按 `fields` 顺序）
  */
-export const mergeBusinessFields = (input: FieldMergeInput): FieldMergeResult => {
+export const legacyMergeBusinessFields = (input: FieldMergeInput): FieldMergeResult => {
     const { base, remote, local, mode = 'merge', lwwWinner = 'local' } = input
     const fields = resolveFields(input)
     const merged: Record<string, unknown> = {}

@@ -1,9 +1,16 @@
 // @vitest-environment node
-import { REMINDER_GROUP_FIELDS as REMINDER_GROUP_FIELDS_FOR_PARITY } from '@nao-todo/domain-task/src/domain/policies'
+import {
+    REMINDER_GROUP_FIELDS as REMINDER_GROUP_FIELDS_FOR_PARITY,
+    isAbsentStamp,
+    isTombstoned
+} from '@nao-todo/domain-task/src/domain/policies'
 import { describe, expect, it } from 'vite-plus/test'
 import type { FieldMergeInput } from '../field-merge'
 import { mergeBusinessFields } from '../field-merge'
-import { mergeBusinessFields as legacyMerge } from './fixtures/legacy-field-merge'
+import {
+    isAbsentStamp as legacyIsAbsentStamp,
+    legacyMergeBusinessFields as legacyMerge
+} from './fixtures/legacy-field-merge'
 
 /**
  * T855 / C2 出口硬判据 —— **parity harness**
@@ -220,5 +227,16 @@ describe('T855 / parity：旧实现 vs 新适配器', () => {
             }
         }
         expect(diffs).toEqual([])
+    })
+})
+
+describe('T858 / B5 三态 parity（墓碑谓词漂移可见性 · O2 收口）', () => {
+    const states = ['', null, undefined, '2026-12-04T00:00:00.000Z'] as const
+
+    it("旧快照自带谓词 × 现行 domain 谓词：'' / null / ISO 各自一致", () => {
+        for (const state of states) {
+            expect(legacyIsAbsentStamp(state)).toBe(isAbsentStamp(state))
+            expect(!legacyIsAbsentStamp(state)).toBe(isTombstoned({ deletedAt: state }))
+        }
     })
 })
