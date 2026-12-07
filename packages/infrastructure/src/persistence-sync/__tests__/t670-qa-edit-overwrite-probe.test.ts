@@ -105,7 +105,7 @@ describe('T670 探针 A：三值判定边界（纯函数，独立推导）', () 
     })
 
     it('A6 边界事实：valuesEqual 不把 "none" 当归一空（本批不可达，登记口径）', () => {
-        // 事实：valuesEqual 的空集 = null/undefined/''/[]；`'none'` 属另一套 `isEmptySyncSentinel`
+        // 事实：valuesEqual 的空集 = null/undefined/''/[]；`'none'` 只属 remindRepeat 的 wire 归一（T854）
         expect(valuesEqual('none', '')).toBe(false)
         expect(valuesEqual('none', null)).toBe(false)
         // 若把它当业务值比较，'none'→'' 会被判「不同」；本批编辑基准只送 name/description，
@@ -341,7 +341,7 @@ describe('T670 探针 D：共享 helper 的回归面（A1 等价 / 忽略集单�
     })
 
     it('D3 两套哨兵口径的边界事实：pull 侧 valuesEqual 未把 "none" 归一（本批未改）', () => {
-        // 事实登记：A1 / 保存侧都走 valuesEqual（改名前后一致），'none' 由 isEmptySyncSentinel 单独处理
+        // 事实登记：A1 / 保存侧都走 valuesEqual（改名前后一致），'none' 由 sameWireValue 按 remindRepeat 单独处理
         expect(valuesEqual({ a: 1 }, { a: 1 })).toBe(true)
         expect(valuesEqual([], null)).toBe(true)
         expect(valuesEqual('none', 'None')).toBe(false)

@@ -10,7 +10,7 @@ import { newLocalTaskRepository } from '../../persistence-local/repos/task-repo-
 import { localSession } from '../../persistence-local/session/local-session'
 import { valuesEqual } from '../conflict-journal'
 import { loadConflictJournal } from '../conflict-journal'
-import { sameSyncValue, syncPayloadMatchesServer } from '../sync-normalize'
+import { sameWireValue, syncPayloadMatchesServer } from '../sync-normalize'
 import { syncStatus } from '../sync-status'
 import { syncTracker } from '../sync-tracker'
 import { SyncService } from '../sync-service'
@@ -21,7 +21,7 @@ import { SyncService } from '../sync-service'
  * 真源：PRD §五「同步比较不得造假冲突」/ AC10 · ADR「后果与风险」
  *
  * 覆盖：
- *  ① 判等原语：`valuesEqual` / `sameSyncValue` 把 `''` 与 `null` 视作同空值（`givenUpAt` 在列）；
+ *  ① 判等原语：`valuesEqual` / `sameWireValue` 把 `''` 与 `null` 视作同空值（`givenUpAt` 在列）；
  *  ② push：本地记录 `givenUpAt=''` → 载荷 null → 服务端 `serverCurrent` null ⇒ 判伪 stale = applied
  *     （写回 base、出队、不落账）；本地记录仍是 `''`（不回声改成 null）；
  *  ③ pull 回写：服务端行 null 落库后记录层仍为 `''`（行留在复合索引内）+ 不产生冲突条目。
@@ -161,8 +161,8 @@ describe('T811 AC10：记录层 "" 与 null 在同步判等 / 回写中不造假
     it('判等原语：空值哨兵归一（givenUpAt 在列）', () => {
         expect(valuesEqual('', null)).toBe(true)
         expect(valuesEqual(null, '')).toBe(true)
-        expect(sameSyncValue('', null)).toBe(true)
-        expect(sameSyncValue(null, '')).toBe(true)
+        expect(sameWireValue('', null)).toBe(true)
+        expect(sameWireValue(null, '')).toBe(true)
         expect(
             syncPayloadMatchesServer(
                 { givenUpAt: '', deletedAt: '', archivedAt: '' },

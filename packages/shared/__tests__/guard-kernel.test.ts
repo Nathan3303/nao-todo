@@ -134,6 +134,18 @@ describe('判据 2/3：导出数与行数', () => {
         expect(result.violations.join('\n')).toContain('行数超上限')
     })
 
+    it('行数边界（ADR 修订值 250）：恰好 250 行 ⇒ 绿 / 251 行 ⇒ 红', () => {
+        expect(MAX_LINES).toBe(250)
+        const makeLines = (count: number) =>
+            Array.from({ length: count }, (_, i) => `// filler ${i}`).join('\r\n') + '\r\n'
+        const atLimit = makeRoot({ kernelFiles: { 'index.ts': makeLines(250) } })
+        expect(runKernelGuard({ root: atLimit }).violations).toEqual([])
+        const overLimit = makeRoot({ kernelFiles: { 'index.ts': makeLines(251) } })
+        const result = runKernelGuard({ root: overLimit })
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('行数超上限：251 > 250')
+    })
+
     it('导出统计识破 `export { A, B }` 与 `export *`（星号按被导出文件自身声明计）', () => {
         expect(collectExportNames('export { type A, B }\r\n')).toEqual(['A', 'B'])
         expect(collectExportNames('export type * from "./x"\r\n')).toEqual([])

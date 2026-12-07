@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vite-plus/test'
-import { isEmptySyncSentinel } from '../sync-normalize'
+import { isAbsentValue } from '@nao-todo/kernel'
 import {
     FUTURE_REMOTE_TS,
     countQueue,
@@ -105,8 +105,8 @@ describe('T675 / AC5 判据矩阵', () => {
         })
 
         // 对方用服务端空表示（null / []），本地用客户端空表示（null → 落库为 '' / []）
-        // ⚠️ 口径：`'none'` 只被 `sync-normalize.isEmptySyncSentinel` 归空，`valuesEqual`（R-1 指定判等）
-        //    **不**把 `'none'` 与 `''` 视为相等 ⇒ `'none'` vs `''` 的组合**不在本用例断言范围**（见报告口径冲突 ①）
+        // ⚠️ 口径：`'none'` 只属 `remindRepeat` 的 wire 哨兵（T854 起由 `sameWireValue` 按字段归一）；
+        //    kernel `valuesEqual` **不**把 `'none'` 与 `''` 视为相等 ⇒ `'none'` vs `''` 不在本用例断言范围
         server.setRemote(id, { remindTime: null, tags: [] })
         await patchLocal(id, { remindTime: null, tags: [] })
 
@@ -114,7 +114,7 @@ describe('T675 / AC5 判据矩阵', () => {
 
         expect(await readJournal()).toHaveLength(0)
         const after = await readLocal(id)
-        expect(isEmptySyncSentinel(after.remindTime)).toBe(true)
+        expect(isAbsentValue(after.remindTime)).toBe(true)
         expect(after.remindRepeat).toBe('none')
         expect(after.tags).toEqual([])
     })

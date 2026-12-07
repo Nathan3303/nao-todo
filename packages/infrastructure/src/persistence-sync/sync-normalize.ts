@@ -2,8 +2,9 @@
  * 同步边界归一 / 判等（T644 · DEF-132 + F-09）
  *
  * @description ① **空值口径**：服务端 JSON 与客户端载荷对「空」的表示不一致 —— 服务端用 `''`（空串）、
- *                 `null`、`'none'`（提醒重复 = 无）表示空，客户端实体用 `null` / `[]` / `'none'`。
- *                 ⇒ **判等 / 归一必须走本模块的唯一口径**（⛔ 勿在调用点另写第二套，否则口径会漂）。
+ *                 `null` 表示空；`remindRepeat` 另用枚举值 `'none'` 表示「不重复」（**只此字段**）。
+ *                 业务值判等一律 `@nao-todo/kernel` 的 `valuesEqual`（⛔ 勿在调用点另写第二套）；
+ *                 `'none'` 的 wire 归一**只**发生在 `syncPayloadMatchesServer` 的 `remindRepeat` 字段。
  *              ② **收集箱桶映射**：本地字面 `'inbox'` ↔ 服务端隐式桶 `userId`（pull / 「保留服务端」
  *                 写回同一条链，故映射放在此处、由两侧共用）。
  *
@@ -13,6 +14,8 @@
  * @see docs/reports/T640-sync-a-batch-arch-review.md（Q2 伪 stale 消噪 / 口径）
  * @see docs/reports/defect-pool.md（DEF-132）
  */
+
+import { valuesEqual } from '@nao-todo/kernel'
 
 /**
  * 判等忽略字段（身份 / 时间 / 同步基线 —— 不属于「业务内容差异」）
@@ -28,29 +31,20 @@ export const SYNC_COMPARE_IGNORED_FIELDS: ReadonlySet<string> = new Set([
     'baseUpdatedAt'
 ])
 
-/**
- * 是否为「等价空」哨兵值
- * @description 归一口径（PM 冻结）：`''` / `null` / `undefined` / `'none'` / `[]` 视为等价空。
- *              `0` / `false` / 非空数组**不算空**（计数器与布尔是真实业务值）。
- */
-export const isEmptySyncSentinel = (value: unknown): boolean => {
-    if (value === null || value === undefined || value === '') return true
-    if (typeof value === 'string') return value.toLowerCase() === 'none'
-    if (Array.isArray(value)) return value.length === 0
-    return false
-}
+/** `remindRepeat` 的线上枚举值「不重复」（服务端 `''` / `null` ⇄ 客户端 `'none'`；⛔ 仅此字段） */
+const REMIND_REPEAT_FIELD = 'remindRepeat'
 
-/** 业务值判等：两侧皆「等价空」⇒ 相等；其余按 JSON 深比较 */
-export const sameSyncValue = (left: unknown, right: unknown): boolean => {
-    if (isEmptySyncSentinel(left) && isEmptySyncSentinel(right)) return true
-    if (left === right) return true
-    if (left === null || right === null) return false
-    if (typeof left !== 'object' || typeof right !== 'object') return false
-    try {
-        return JSON.stringify(left) === JSON.stringify(right)
-    } catch {
-        return false
+/**
+ * 线上哨兵判等（只用于 `syncPayloadMatchesServer`；业务值一律 `valuesEqual`）
+ * @description `remindRepeat` 做字段级归一：`'none'` ⇄ `''` / `null`（服务端哨兵）；
+ *              其余字段直接走 kernel `valuesEqual`。`'NONE'` 等大写**不**归一（fail-loud）。
+ */
+export const sameWireValue = (left: unknown, right: unknown, field?: string): boolean => {
+    if (field === REMIND_REPEAT_FIELD) {
+        const normalize = (value: unknown): unknown => (value === 'none' ? '' : value)
+        return valuesEqual(normalize(left), normalize(right))
     }
+    return valuesEqual(left, right)
 }
 
 /**
@@ -70,7 +64,7 @@ export const syncPayloadMatchesServer = (
 ): boolean => {
     for (const field of Object.keys(payload)) {
         if (ignoredFields.has(field)) continue
-        if (!sameSyncValue(payload[field], serverRecord[field])) return false
+        if (!sameWireValue(payload[field], serverRecord[field], field)) return false
     }
     return true
 }
