@@ -210,6 +210,8 @@
 
 ### Q5 P3a 判定清单（本任务的核心）
 
+> **状态（2026-12-07）：已落地** —— C1 判等收敛（`ef72ef40`）+ C2 判定上移 / C3 收尾（分支 `refactor/421-p3a` · PR #427）。B1–B5 已落 `packages/domain-task/src/domain/policies/**`（纯函数、零 infra）；`field-merge.ts` 84 行（≤90，判定已搬走）；parity harness 802 条 fixture 新旧逐字相等。
+
 **先纠正一个规模前提**：`mergeBusinessFields` **只对 `tasks` × `upsert` × 有 `fieldBase` 生效**（`sync-service.ts:1539-1541`）；其余 6 表走整行 LWW，没有字段合并。⇒ 字段级判定**天然只属于 task 上下文**，不存在「跨上下文业务包」的结构性难题，也不需要新建第 7 个包。这直接决定 P3a 可以做小、做干净。
 
 #### 上移（5 条，全部落 `packages/domain-task/src/domain/policies/`）

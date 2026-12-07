@@ -29,7 +29,10 @@
 - **✅ P0 已合并（2026-12-04）**：PR #422 → squash **`d09e60be`**（`11de420c..origin/main` = 1 条、无 `wip()`、远端分支已删、CI 双绿、PR 描述已换终稿）；Issue #421 **保持 OPEN**（P1–P3a 未完）。
 - **P1 在制**：分支 `refactor/421-p1`（自 `origin/main` `d09e60be`）；输入 = `docs/reports/2026-12-04-p1-port-mapping.md`（5 列 27 行 + 7 端口模块 + 3 硬约束 + U1–U3 已裁定）。终态期望：`files 41 · assembly 12（web 9 / desktop 3）· type 0 · runtime 0`、`legacy.entries=0`、`baseline 0/0`。
 - **✅ P1 已合并（2026-12-04）**：PR #424 → squash **`1f157199`**（`d09e60be..origin/main` = 1 条、无 `wip()`、远端分支已删、PR 描述七项终稿、CI 双绿）；合入树终态复跑 `guard:layer-boundaries` = `files 12 · assembly 12 · type 0 · runtime 0`。Issue #421 保持 OPEN（P2/P3a 未完）。
-- **P2 在制（用户已授权）**：分支 `refactor/421-p2`（自 `1f157199`）· owner `rd-infra`（P2 属包/构建接线面，与 arch 原映射的 rd-fe 不同，PM 裁定）· **用户 2026-12-04 授权改移动端 8 处 type-only import**（`packages/presentation-react/src/logic/*.ts` 引 `GetTasksOptions` / `GoError`；仅改 import 路径、零逻辑），红线例外已留痕。
+- **✅ P2 已合并（2026-12-04）**：PR #425 → squash **`15bf65a6`**（`1f157199..origin/main` = 1 条、无 `wip()`、远端分支已删、CI 双绿）。终态：`packages/kernel` 7 文件 / **209 行**（`wc -l` 口径）/ 17 导出 / `dependencies: {}` / 单入口 / 无 shim。222 文件改动，业务逻辑 0（QA 独立复算：200 代码文件仅 3 处非 import 差异，全为预期项）。
+- **P2.1 挂账 → Issue #426**：`G1` 注释未剥致假红 · `G2` 模板字面量动态说明符漏拦 · `G3` 单行文件计 0 行 · `JsonStringValueObject` 类名待授权 · `ViewObjectBase` 待搬 · domain→shared 其余 22 文件。
+- **P3a 在制**：分支 `refactor/421-p3a`（自 `15bf2306`→ 实为 `15bf65a6`）；先由 arch 出「5 条判定的精确边界 + 判等收敛口径」，再出开工卡向用户确认（本批动同步语义，风险最高）。
+- **P2 立批留痕（用户已授权）**：分支 `refactor/421-p2`（自 `1f157199`）· owner `rd-infra`（P2 属包/构建接线面，与 arch 原映射的 rd-fe 不同，PM 裁定）· **用户 2026-12-04 授权改移动端 8 处 type-only import**（`packages/presentation-react/src/logic/*.ts` 引 `GetTasksOptions` / `GoError`；仅改 import 路径、零逻辑），红线例外已留痕。
 - **P1 收口（QA `T844` PASS，head `56118b76`）**：27 处运行时穿刺 **27 → 0**；终态 `files 12（扫描 291）· assembly 12（web 9 / desktop 3）· type 0 · runtime 0`、`legacy.entries=[]`、`baseline` 全 0；命中集合 ⊆ assembly 清单（12 文件）。行为零变化（27 入口换过）：`mirrorCount` 显式表名无默认、冲突八出口薄转发、登出五步 / 广播四步 / 引导链 / desktop 两 gate 不变。
 - **P1 复核轮次**：`T836` 提交 1（端口骨架 + A 组，runtime 27→19）→ 提交 2（B+C 整切换，19→0）→ 提交 3（终态证据文档）· `T837` arch 签名对拍（4 个 delta 全准、命名 `clearCredentials`、dexed 指 5 个死接口）· `T839` arch 终态结构复核（4 条口径外决定全准；`files 41` 是它的算术错 `34−27−2+7=12`）· `T838` QA 全量（发现 CI 首轮 4 红）· `T840` QA 复核修复（6 变异、白名单收紧不是放宽）· `T841` arch 裁定「有条件批准但没到位」（原语第二落点 + 棘轮退化成验名字）· `T842` 修四条 · `T844` QA 8 变异 8/8 符合预期 ⇒ **PASS**。
 - **新增判序断言（+2 例）**：`t836-restore-before-start`（`checkAndCleanExpired < restoreMirrorStatus < start`）、`t836-signout-order`（五步 + boundary→broadcast），各带变异必红证据。
@@ -246,7 +249,34 @@
 - **事故与处置（如实记）**：首推后 PR 的 CI **一次都没触发**（sha 的 Actions run 数 = 0，`ci.yml` 自 `f370175f` 未改动）—— 实测 `githubstatus.com` = **Actions major_outage**（平台级，约 16:26Z–17:0xZ）；期间未使用 `--admin` 强合（用户指示“再试一次”恢复后自然转绿）。RD 会话 `rd-infra2`（`T809`）仅执行 squash 合并，未打 tag / 未发 Release。
 - **下一批携带项（BR5：发布后事实词条已写在本节）**：`DEF-168` 遗留① 改判为**关闭**（tar 8 Release 端到端已证）；`DEF-167`（64 warning）到期 2026-12-31 仍待用户三选一。
 
-## 四、接续快照（PM 重开用 · 2026-11-24T09:25，2026-12-02 更新）
+## 四、接续快照（PM 重开用 · 2026-11-24T09:25，2026-12-07 更新）
+
+### 2026-12-07 重开快照（本批 DDD 收敛 P3a）
+
+- **重开原因**：机制 pin `0.44.0 → 0.45.0`（用户同意升级）⇒ 旧会话仍是旧角色卡，按 §三 重开 `pm`。
+- **当前分支 / 主干**：工作分支 `refactor/421-p3a`（自 `origin/main` **`15bf65a6`** = P2 合并提交）；本地顶端 `1a2927e6 docs(421): P2 合并留痕 + P3a 立批`（台账 + PRD 文档提交）。
+- **当前阶段**：DDD 收敛四批中的**第 4 批 P3a（同步判定上移领域层）**，处于「规格已出、待批 + 待用户拍 D1」；**未写一行实现代码**。
+- **产物**：`docs/reports/2026-12-04-p3a-sync-policy-spec.md`（`T853` arch 规格稿 313 行，**untracked**，须随 P3a 首个提交入库）。
+- **待用户决策（唯一卡点）**：`D1` —— `valuesEqual` 落 `@nao-todo/kernel` 需把内核上限 **220 → 250 行**、导出 **17 → 18**（规则载体上限属 AGENTS.md「共享内核极小化」四道闸门，超出须用户批准或改方案）。**✅ 2026-12-07 用户已拍板：D1(a) + D2/D3/D4 全按 arch 建议**（`'none'` 通配缺陷同批修 · `sameSyncValue` 改名 `sameWireValue` 保留 · 墓碑谓词只留 domain 一处）。PM 已落：ADR 修订条 + AGENTS.md 内核行上限 220→250；`scripts/guard-kernel.mjs` 的 `MAX_LINES` 与 `guard-kernel.test.ts` 属工程代码 ⇒ 随 P3a 由 rd-infra 改。
+- **开工确认（✅ 2026-12-07 用户「开工」通过）**：PM 文档提交 `07a171d7`（规格稿入库 + ADR 修订 + AGENTS 上限 250 + 台账）已推远端。
+- **派单（2026-12-07，用户离线值守模式）**：`T854` rd-infra2（`01a250f3`）= C1 判等收敛（kernel `values-equal.ts` · `sync-compare` re-export · 删 `conflict-journal` 重复定义 · `sameSyncValue→sameWireValue` + `'none'` 缺陷修 · `guard-kernel` MAX_LINES 250）；`T855` rd-fe2（C2 判定上移 + C3 收尾）**待 C1 回执后串行派发**（同一 worktree，禁并行改码）。
+- **`T854` C1 回执 = done(full)（2026-12-07，`ef72ef40`，PR #427 draft）**：kernel `values-equal.ts`（`isAbsentValue` + `valuesEqual`，导出 17→**19**、236 行 ≤250）· `sync-compare` 改 re-export · `conflict-journal` 改 re-export kernel（无包层）· `sameSyncValue→sameWireValue` + `remindRepeat` 字段级归一（`isEmptySyncSentinel` 已删）· `guard-kernel` MAX_LINES 250 + 边界用例。AC11 ①–⑤ 实数齐（`const valuesEqual` 1 处 · 空值集合定义 1 处 · `toLowerCase()==='none'` 0 处 · `name:'none'×''` 旧 true→新 false · `remindRepeat:'none'×''` 仍 true）· 两变异红/绿。受影响面 9 文件 / 65 例 / 0 红 · `guard:kernel` rc=0 · `guard:ddd` rc=0 · `guard:layer-boundaries` = 12/12/0/0。范围外挂起：对象键序判等（现 canonical 仍 `JSON.stringify`）⇒ **待 arch 裁定**（可能进 P2.1 / #426）。
+- **`T855` C2 + C3 已派 rd-fe2（2026-12-07）**：5 条纯函数落 `domain-task/domain/policies/**` · `field-merge.ts` ≤90 行 · parity harness 新旧逐字相等 · 领域侧脱离 infra 直测 · C3 `isAbsentStamp` 唯一来源（`domain-no-shared-deep` 白名单项预测为「未做 + 理由」）。回执后走 qa2 变异复核 + arch 合同复核。
+- **`T855` C2 + C3 回执 = done(full)（2026-12-07，`b09e8fe0` / `5fd253c7`）**：5 条纯函数落 `domain-task/domain/policies/**`（零 infra import）· `field-merge.ts` **325→84 行**（协议配置拆 `field-merge-protocol.ts`）· parity harness **802 条矩阵**新旧 `merged`/`conflicts` 逐字相等 0 diff · 领域侧脱离 infra 直测（B1–B5）· C3 `isAbsentStamp` 唯一来源 + §Q5 标记落地阶。实数：12 文件 / 105 例 / 0 红 · `guard:layer-boundaries` 12/12/0/0 · 六守卫 rc=0 · 移动端 0 行 · 三变异红/绿。**C3-② 未做（合理）**：`ViewObjectBase` 仍在 `shared/types`、`domain-no-shared-deep` 段尚不存在。
+- **复验已派（2026-12-07）**：`T856` qa2 = 独立复验（AC11 复算 · `'none'` 收窄的影响面 · parity 快照真伪 · ≥6 变异 · 批末全范围 10 项门禁 + 双构建 · §4.3 抽验 4 条）· `T857` arch = 合同复核 6 问（判定一致性 / 适配器真搬 / harness 牙 / 第三份判等残留 / 键序裁定 / C3-② 判读）。串联：QA 重负载独占，arch 只读。
+- **`T857` arch 合同复核 = 可合并无阻断（2026-12-07，报告 95 行）**：B1–B5 无语义漂移 · 适配器真搬走（decision 体在 domain，84 行只编排）· parity 快照与旧实现逐字相同；arch 自做变异（`resolveScalarField` 的 L==B⇒R 改 ⇒L）⇒ 1 failed 命中 12 条矩阵。**新报 R-B（阻断风险非阻断）**：`conflict-value-format.isUnsetValue` 与 kernel `isAbsentValue` 今日同口径但**不同源**，AC11② 异名抓不到 ⇒ 挂 `#426`。**R-C**：parity 快照加「不得 import `../field-merge`」断言 ⇒ 采纳，待 QA 结论后只补测试文件。键序（现 canonical `JSON.stringify`）→ 本批不改可（合并域全标量/数组，无键序假冲突）；若来对象字段再进 `#426`。C3-②「不做」成立。
+- **口径更正 D-Q4a（2026-12-07 PM 追认）**：kernel 导出数 **19**（非 D1 写的 18）—— 合同 §2.3 代码块本就声明 `isAbsentValue` + `valuesEqual`；ADR 修订条 + 合同 §2.3/§7 D1 已改。
+- **`T856` QA 复验 = PASS（2026-12-07，0 缺陷 / 5 观测）**：AC11 ①–⑤ 实数齐（`const valuesEqual` 1 处、空值集合定义 1 处、`toLowerCase()==='none'` 0、`name:'none'×''` false、`remindRepeat:'none'×''` true）· `'none'` 收窄影响面 277 对样本：旧真→新假 68、**旧假→新真 0**（新等值集 ⊆ 旧 ⇒ 不会新生假冲突）· parity 快照与 `07a171d7` 仅 2 hunk（注释 + import）· **变异 10/10 全红**（含 M6 domain 引 infra → layer-boundaries rc=1）· 全范围 11 项全绿：`vp check` 0 error/64 warning/1703 files · 全仓 **509 passed + 1 skipped (510 文件) / 4164 passed + 6 skipped (4170 例) / 0 红** · 六守卫 rc=0 · kernel 8/236/19 · 移动端 0 行 · webapp build rc=0 · desktop:build rc=0（117 产物注释守卫 OK）。
+- **观测出口（PM 裁定）**：O1（t675 对「逐字段混搭」不敏感）→ **新开 Issue #428**（判据缺维度）· O2（parity 对 B5 不可见）→ 采纳 arch R-C，派 `T858`（快照自足化 + B5 三态 parity + 静态断言）· O3/O4/O5 → 出口C（只记帐，不返工）。
+- **`T858` R-C 已派 rd-fe2（2026-12-07）**：待回执后由 qa2 做一次定向复验。
+- **`T858`/`T859` R-C 收口（2026-12-07，`1c98c632`，QA 定向复验 PASS）**：parity 快照自足化（唯一 import = kernel；旧 `isAbsentStamp` 与 6 键忽略集内联冻结，与 `07a171d7` 逐字一致）· B5 三态 parity 落地 · `t858-parity-snapshot-integrity` 静态断言（`?raw`，防空转）。**O2 实证收口**：QA M4（偷换现行 domain 墓碑谓词）= 2 failed（T856 时同变异 parity 保持绿）· M1（快照指向新实现）= t858 红 5 条（parity 天然盲，仅静态断言有牙）· 定点 2 文件 / 8 例 / 0 红 · `vp check` 0 error/1704 files。
+- **合并授权（2026-12-07）**：交 rd-infra2（PR owner）在 PR #427 上 squash 合并；PM 不亲自合并、不 push main。合并后：Issue #421 由 PM 关单（P0–P3a 全完成）· 台账回填合并 commit · **不发版**（纯内部重构、无用户可见变更；下次发版时随其他变更一起走，tag/release 待用户回来定）。
+- **规格要点（PM 已读，口径已确认）**：只上移 **5 条**判定（标量三方 / 提醒四字段原子组 / 标签集合并集 / 归档优先 / 墓碑谓词）→ `packages/domain-task/src/domain/policies/**` 纯函数；落 **3 个提交**（判等收敛 + `'none'` 缺陷修正 / 5 条上移 + infra 适配器瘦身 / 收尾）；**发现既有缺陷**：`isEmptySyncSentinel` 把任意字符串 `'none'` 当空 ⇒ 任务名 `'none'` 与空名判等（伪 stale），须同批先写可失败用例再修。
+- **开放 Issue（均非本批范围）**：`#421`（母单，保持 OPEN）· `#423` 守卫同族绕过 P3 · `#426` P2.1 收尾 · `#419` 空戳运行期断言。
+- **门禁基线（P2 合并时，`15bf65a6`）**：`guard:layer-boundaries` = `files 12 · assembly 12 · type 0 · runtime 0`；`legacy.entries=[]`、`baseline` 全 0。本地跑守卫须 `LAYER_BOUNDARIES_BASE_REF=origin/main` 且先 `fetch`。
+- **舰队现状（`intercom list` 2026-12-07）**：本仓仅 `pm3` 在线，`rd-*` / `qa` / `arch-designer` 均已回收或无记录 ⇒ P3a 派发前须先 `ensure` 拉起（arch 已出规格，实现期需 `rd-fe` / `rd-infra` + `qa`）。
+- **调度约束（沿用）**：全舰队共用同一 worktree ⇒ **改码与全仓重负载测试不得并行**，派单时写明谁先谁后。
+- **下一条历史快照（2026-12-02 口径，保留备查）**：
 
 - **批次终态**：main = **`dee59751`**，工作区除本文件外干净、无 stash、无打开中的 PR。`v1.22.2` 已发布（8 产物齐）· 走查 **W1–W5 + C1–C5 全过** · **`#391` 工具链升级已合并 `dee59751`**（`vite-plus 1.3.0` ⇒ `vitest 5.0.5` / `oxfmt 0.73` / `oxlint 1.88`；`guard:audit` **10 → 2**）· **`#406` 文档回写已合并 `b36da9fb`**。
 - **本文件是「已写未提交」**（= 本节 + 下条回填）。新 PM 首件事：把它折进**下一个任务 PR** 一并提交；⛔ 不为它单开文档 PR、⛔ 不要 `git checkout` 回退。它是 tracked 未暂存文件，会让 `guard:commit-scope` 对**他人**提交报阻断 ⇒ 下个任务提交前按既有纪律 `git stash push -m "T805 尾巴" -- docs/tasks-state.md`，或直接把本文件纳入该次 pathspec。

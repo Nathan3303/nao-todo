@@ -121,7 +121,7 @@ release. Add a tool name to select part of the graph. For example, run
 
 1. **依赖单向**：`apps/*` 与 `packages/presentation*` → 应用层（用例）→ 领域层。`packages/domain-*` ⛔ 引 `infrastructure` / `presentation`；展示层 ⛔ 直引 `@nao-todo/infrastructure`（含全部子路径），**唯一例外 = 登记在 `scripts/layer-boundaries.json` 的 `assembly` 段（端组合根面）**，其余一律红。assembly 条目须满足：非渲染模块 · 不被 `components/**` 引用 · 当前确有命中。
 2. **业务规则只落领域层**（实体 / 值对象 / 领域服务 / `domain-*/application`）：⛔ 在 Vue 组件、hook、仓储实现里写业务分支；**端运行态能力**由 `hooks/usecases/ports/**` 承担，统一经 `hooks/usecases/binding.ts` 注入（只转发、不加工，禁止再开第二套入口）。
-3. **共享内核极小化**：`@nao-todo/kernel` = 标识 / 时间口径 / 分页 / 错误与结果类型 / **查询契约（如 `GetTasksOptions`）** / **无业务分支值对象**等；**具体以 kernel 导出清单为准**。四道上限 —— **清单制**（导出逐条登记）+ 导出 **≤20** + 行 **≤220** + **零 workspace 依赖 / 零副作用**（⛔ 单看行数，拆文件即绕）。`packages/shared` = 展示与传输工具，不承担领域语义。
+3. **共享内核极小化**：`@nao-todo/kernel` = 标识 / 时间口径 / 分页 / 错误与结果类型 / **查询契约（如 `GetTasksOptions`）** / **无业务分支值对象**等；**具体以 kernel 导出清单为准**。四道上限 —— **清单制**（导出逐条登记）+ 导出 **≤20** + 行 **≤250**（2026-12-07 用户批准由 220 上调，因 `valuesEqual` 入内核；见 `docs/adr/2026-12-04-ddd-convergence-boundaries.md` 修订条）+ **零 workspace 依赖 / 零副作用**（⛔ 单看行数，拆文件即绕）。`packages/shared` = 展示与传输工具，不承担领域语义。
 4. **不做跨仓「业务公共包」**（2026-12-04 决策）：共享内核成本 ≈ 参与方 × 变更频率；跨仓复用走**契约 / 模板**，本仓内核优先内部固化，不外发 npm。
 5. **边界靠守卫机械保证**：越界必须 CI 红；存量越界进「只减不增」白名单（新增即红、条目失效即删）。新增边界规则时同步补 `scripts/guard-*.mjs` 与 CI `check`。
 

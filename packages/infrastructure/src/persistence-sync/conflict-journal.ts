@@ -22,13 +22,13 @@ import { SNAPSHOT_TEXT_LIMIT, truncateSnapshotValues } from './text-snapshot'
 import { captureFieldBase } from './field-base'
 import { nowCalibratedIso } from './sync-config'
 import { toLocalProjectId } from './sync-normalize'
-import { valuesEqual } from './sync-compare'
+import { valuesEqual } from '@nao-todo/kernel'
 import { syncStatus } from './sync-status'
 import { logStructured, STRUCTURED_LOG_EVENTS } from '../observability/structured-log'
 
 export type { ConflictJournalEntry }
 
-// DEF-135 / R-1：唯一判等口径已下沉到 `sync-compare`（无循环依赖），此处 re-export 保持公开 API 不变
+// DEF-135 / R-1 / T854：唯一判等口径在 `@nao-todo/kernel`，此处 re-export 保持公开 API 不变
 export { valuesEqual }
 
 /** 每用户冲突记账上限（环形淘汰，保留最新；DP-2B-5：50 → 200 + 折叠提示） */
