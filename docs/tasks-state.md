@@ -249,7 +249,21 @@
 - **事故与处置（如实记）**：首推后 PR 的 CI **一次都没触发**（sha 的 Actions run 数 = 0，`ci.yml` 自 `f370175f` 未改动）—— 实测 `githubstatus.com` = **Actions major_outage**（平台级，约 16:26Z–17:0xZ）；期间未使用 `--admin` 强合（用户指示“再试一次”恢复后自然转绿）。RD 会话 `rd-infra2`（`T809`）仅执行 squash 合并，未打 tag / 未发 Release。
 - **下一批携带项（BR5：发布后事实词条已写在本节）**：`DEF-168` 遗留① 改判为**关闭**（tar 8 Release 端到端已证）；`DEF-167`（64 warning）到期 2026-12-31 仍待用户三选一。
 
-## 四、接续快照（PM 重开用 · 2026-11-24T09:25，2026-12-02 更新）
+## 四、接续快照（PM 重开用 · 2026-11-24T09:25，2026-12-07 更新）
+
+### 2026-12-07 重开快照（本批 DDD 收敛 P3a）
+
+- **重开原因**：机制 pin `0.44.0 → 0.45.0`（用户同意升级）⇒ 旧会话仍是旧角色卡，按 §三 重开 `pm`。
+- **当前分支 / 主干**：工作分支 `refactor/421-p3a`（自 `origin/main` **`15bf65a6`** = P2 合并提交）；本地顶端 `1a2927e6 docs(421): P2 合并留痕 + P3a 立批`（台账 + PRD 文档提交）。
+- **当前阶段**：DDD 收敛四批中的**第 4 批 P3a（同步判定上移领域层）**，处于「规格已出、待批 + 待用户拍 D1」；**未写一行实现代码**。
+- **产物**：`docs/reports/2026-12-04-p3a-sync-policy-spec.md`（`T853` arch 规格稿 313 行，**untracked**，须随 P3a 首个提交入库）。
+- **待用户决策（唯一卡点）**：`D1` —— `valuesEqual` 落 `@nao-todo/kernel` 需把内核上限 **220 → 250 行**、导出 **17 → 18**（规则载体上限属 AGENTS.md「共享内核极小化」四道闸门，超出须用户批准或改方案）。**✅ 2026-12-07 用户已拍板：D1(a) + D2/D3/D4 全按 arch 建议**（`'none'` 通配缺陷同批修 · `sameSyncValue` 改名 `sameWireValue` 保留 · 墓碑谓词只留 domain 一处）。PM 已落：ADR 修订条 + AGENTS.md 内核行上限 220→250；`scripts/guard-kernel.mjs` 的 `MAX_LINES` 与 `guard-kernel.test.ts` 属工程代码 ⇒ 随 P3a 由 rd-infra 改。
+- **规格要点（PM 已读，待与用户确认口径）**：只上移 **5 条**判定（标量三方 / 提醒四字段原子组 / 标签集合并集 / 归档优先 / 墓碑谓词）→ `packages/domain-task/src/domain/policies/**` 纯函数；落 **3 个提交**（判等收敛 + `'none'` 缺陷修正 / 5 条上移 + infra 适配器瘦身 / 收尾）；**发现既有缺陷**：`isEmptySyncSentinel` 把任意字符串 `'none'` 当空 ⇒ 任务名 `'none'` 与空名判等（伪 stale），须同批先写可失败用例再修。
+- **开放 Issue（均非本批范围）**：`#421`（母单，保持 OPEN）· `#423` 守卫同族绕过 P3 · `#426` P2.1 收尾 · `#419` 空戳运行期断言。
+- **门禁基线（P2 合并时，`15bf65a6`）**：`guard:layer-boundaries` = `files 12 · assembly 12 · type 0 · runtime 0`；`legacy.entries=[]`、`baseline` 全 0。本地跑守卫须 `LAYER_BOUNDARIES_BASE_REF=origin/main` 且先 `fetch`。
+- **舰队现状（`intercom list` 2026-12-07）**：本仓仅 `pm3` 在线，`rd-*` / `qa` / `arch-designer` 均已回收或无记录 ⇒ P3a 派发前须先 `ensure` 拉起（arch 已出规格，实现期需 `rd-fe` / `rd-infra` + `qa`）。
+- **调度约束（沿用）**：全舰队共用同一 worktree ⇒ **改码与全仓重负载测试不得并行**，派单时写明谁先谁后。
+- **下一条历史快照（2026-12-02 口径，保留备查）**：
 
 - **批次终态**：main = **`dee59751`**，工作区除本文件外干净、无 stash、无打开中的 PR。`v1.22.2` 已发布（8 产物齐）· 走查 **W1–W5 + C1–C5 全过** · **`#391` 工具链升级已合并 `dee59751`**（`vite-plus 1.3.0` ⇒ `vitest 5.0.5` / `oxfmt 0.73` / `oxlint 1.88`；`guard:audit` **10 → 2**）· **`#406` 文档回写已合并 `b36da9fb`**。
 - **本文件是「已写未提交」**（= 本节 + 下条回填）。新 PM 首件事：把它折进**下一个任务 PR** 一并提交；⛔ 不为它单开文档 PR、⛔ 不要 `git checkout` 回退。它是 tracked 未暂存文件，会让 `guard:commit-scope` 对**他人**提交报阻断 ⇒ 下个任务提交前按既有纪律 `git stash push -m "T805 尾巴" -- docs/tasks-state.md`，或直接把本文件纳入该次 pathspec。
