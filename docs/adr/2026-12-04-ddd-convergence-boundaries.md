@@ -51,7 +51,7 @@
 - 不覆盖服务端契约（`nao-todo-server`）、同步协议、Dexie schema。
 - 类型依赖（`import type`）默认登记不计入运行时穿刺（待 D1 拍板）；未标 `type` 的裸命名导入一律按运行时计（fail-closed）。
 - 内核清单是**上限**不是目标：不追求「行数越少越好」，只禁止清单外新增。
-- **修订（2026-12-07，用户批准 D1）**：内核行上限 **220 → 250**、导出 **17 → 18**（新增 `valuesEqual`，见 `docs/reports/2026-12-04-p3a-sync-policy-spec.md` §7 D1）—— 理由：`valuesEqual` 需被 infra / domain / presentation 三层共引且必须零依赖，只有 `@nao-todo/kernel` 满足方向合法性；上限是回归警报而非设计目标。
+- **修订（2026-12-07，用户批准 D1）**：内核行上限 **220 → 250**、导出 **17 → 19**（新增 `valuesEqual` + `isAbsentValue` 两个符号，见 `docs/reports/2026-12-04-p3a-sync-policy-spec.md` §7 D1）—— 理由：`valuesEqual` 需被 infra / domain / presentation 三层共引且必须零依赖，只有 `@nao-todo/kernel` 满足方向合法性；上限是回归警报而非设计目标。**口径更正（2026-12-07，PM 追认）**：D1 批准时写的「17 → 18」为笔误（合同 §2.3 代码块本就声明两个符号），实测 `guard:kernel` = 236 行 / **19 导出**，仍在 ≤250 / ≤20 内。
 - 判据只对「新增」有效，不追溯历史（历史由 `legacy` 白名单逐条清零）。
 
 ## 相关指针
