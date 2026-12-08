@@ -263,6 +263,22 @@
 - **事故与处置（如实记）**：首推后 PR 的 CI **一次都没触发**（sha 的 Actions run 数 = 0，`ci.yml` 自 `f370175f` 未改动）—— 实测 `githubstatus.com` = **Actions major_outage**（平台级，约 16:26Z–17:0xZ）；期间未使用 `--admin` 强合（用户指示“再试一次”恢复后自然转绿）。RD 会话 `rd-infra2`（`T809`）仅执行 squash 合并，未打 tag / 未发 Release。
 - **下一批携带项（BR5：发布后事实词条已写在本节）**：`DEF-168` 遗留① 改判为**关闭**（tar 8 Release 端到端已证）；`DEF-167`（64 warning）到期 2026-12-31 仍待用户三选一。
 
+<a id="batch-419"></a>
+
+## 419 · task-write-stamp-assert（已合并 `9c8d4b37`）
+
+| 任务号 | 状态   | 持有者    | 卡点 | 分支                                      |
+| :----- | :----- | :-------- | :--- | :---------------------------------------- |
+| 419    | 已合并 | rd-infra2 | —    | `fix/419-task-write-stamp-assert`（已删） |
+
+- **✅ 已合并（2026-12-08，PR #429 → squash `9c8d4b37`）**：`515fa5b7..origin/main` = 1 条、无 `wip()`、CI `check`(28s) + `test`(4m34s) 双绿、`CLEAN`、未用 `--admin`、远端分支已删；**Issue #419 CLOSED**。
+- **落地**：断言在 `putWithSyncBase`（按 `table.name === 'tasks'`，不读调用方 `tableName` 参数），四字段必须字符串（前三 `''` 或合法 ISO）；仅 `DEV` 生效，生产产物 grep 0 命中。
+- **验收（QA `T862` + `T864` 双 PASS，0 缺陷）**：先红后绿 18F/4P → 22/22（补到 25 例）· 三态 wired · 变异 7 个全红 · 全仓 **512 文件 / 4199 例 / 0 红** · `vp check` 0 error/1705 files · 双构建 rc=0 · 移动端 0 行。
+- **观察出口**：O1（converter 非串坏值纵深缺口）→ **#430** · O2（PR 描述「唯一落库入口」措辞）→ 已改终稿 · O3（表身份/合法边界两条用例）→ 已由 `0390cb9d` 固化。
+- **口径（防误读）**：本地仓储写入全经断言；4 条 **converter 介导直写**（`sync-service:934/1110/1641`、`conflict-journal:650`、`plaintext-migration:236`、`local-database` v6 `.modify`）不经它，兜底在 converter。
+- **未做（留 #426）**：静态守卫 6 类逃逸面整改。
+- **环境异常**：`git@github.com:22` 反复被对端关闭 ⇒ push/fetch 走 HTTPS 或重试。
+
 <a id="batch-exec-1207"></a>
 
 ## 2026-12-07 执行流水（P3a · T853–T860 逐条）

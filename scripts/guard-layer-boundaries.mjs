@@ -60,6 +60,10 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, posix, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+import { stripComments } from './lib/strip-comments.mjs'
+
+/** 掩码实现已抽到 `scripts/lib/strip-comments.mjs`（单一实现 · #426 G1）；此处再导出供夹具使用 */
+export { stripComments }
 
 /** 仓库根（本文件位于 `<root>/scripts/`） */
 export const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
@@ -100,157 +104,6 @@ export const CONFIG_PATH = 'scripts/layer-boundaries.json'
  * @param {string} src
  * @returns {string}
  */
-/** 允许 `/` 进入**正则字面量**态的前一「有效 token」（QA 启发式；⛔ 不含 `)` `]` 与标识符 ⇒ 除法不误判） */
-const REGEX_PREFIX_TOKENS = new Set([
-    '=',
-    '(',
-    ',',
-    ':',
-    '!',
-    '&',
-    '|',
-    '?',
-    '{',
-    '}',
-    ';',
-    '[',
-    '>',
-    'return',
-    'typeof',
-    'case',
-    'yield',
-    'else',
-    'do'
-])
-
-/**
- * 尝试从 `start`（`/` 的位置）读取一个正则字面量
- * @description 按转义 `\` 与字符类 `[...]` 跳过；遇到换行即判「不是正则」（fail-safe，避免吞掉大段代码）。
- * @returns {number} 收尾 `/`（含 flags）之后的下标；读不出 ⇒ -1
- */
-const readRegexLiteral = (src, start) => {
-    let i = start + 1
-    let inClass = false
-    while (i < src.length) {
-        const ch = src[i]
-        if (ch === '\\') {
-            i += 2
-            continue
-        }
-        if (ch === '\n') return -1
-        if (ch === '[') {
-            inClass = true
-            i += 1
-            continue
-        }
-        if (ch === ']') {
-            inClass = false
-            i += 1
-            continue
-        }
-        if (ch === '/' && !inClass) {
-            let j = i + 1
-            while (j < src.length && /[a-z]/i.test(src[j])) j += 1
-            return j
-        }
-        i += 1
-    }
-    return -1
-}
-
-export const stripComments = (src) => {
-    let out = ''
-    let i = 0
-    const n = src.length
-    /** 上一个有效 token（标识符 / 数字 / 字符串 / 正则 / 标点）；注释不改变它 */
-    let prevToken = ''
-    while (i < n) {
-        const c = src[i]
-        // 字符串 / 模板字面量：原样保留（内部 `/*` 不当注释）
-        if (c === '"' || c === "'" || c === '`') {
-            const quote = c
-            out += c
-            i += 1
-            while (i < n) {
-                if (src[i] === '\\') {
-                    out += src.slice(i, i + 2)
-                    i += 2
-                    continue
-                }
-                out += src[i]
-                if (src[i] === quote) {
-                    i += 1
-                    break
-                }
-                i += 1
-            }
-            prevToken = 'str'
-            continue
-        }
-        // 标识符 / 关键字（`return` / `typeof` / `case` 会进 previous-token）
-        if (/[A-Za-z_$]/.test(c)) {
-            let j = i + 1
-            while (j < n && /[\w$]/.test(src[j])) j += 1
-            const word = src.slice(i, j)
-            out += word
-            prevToken = word
-            i = j
-            continue
-        }
-        // 数字
-        if (/[0-9]/.test(c)) {
-            let j = i + 1
-            while (j < n && /[\w.]/.test(src[j])) j += 1
-            out += src.slice(i, j)
-            prevToken = 'num'
-            i = j
-            continue
-        }
-        // `/`：正则字面量 / 除号 / 注释 三义消歧
-        if (c === '/' && REGEX_PREFIX_TOKENS.has(prevToken)) {
-            const regexEnd = readRegexLiteral(src, i)
-            if (regexEnd > 0) {
-                // 正则字面量整体保留（其内部 `/*`、`*/` 均不当注释）
-                out += src.slice(i, regexEnd)
-                i = regexEnd
-                prevToken = 'regex'
-                continue
-            }
-            // 读不出收尾 ⇒ 按普通字符处理（不进入注释态，避免吞掉后续代码）
-            out += c
-            prevToken = '/'
-            i += 1
-            continue
-        }
-        if (c === '/' && src[i + 1] === '/') {
-            // 行注释：掩码为等量空格（保留列宽与后续换行），避免行号/列号偏移
-            const nl = src.indexOf('\n', i)
-            const stop = nl === -1 ? n : nl
-            out += src.slice(i, stop).replace(/[^\n]/g, ' ')
-            i = stop
-            continue
-        }
-        if (c === '/' && src[i + 1] === '*') {
-            const end = src.indexOf('*/', i + 2)
-            if (end === -1) {
-                // 兜底：找不到配对的 `*/` ⇒ 不当注释、原样保留（否则后续真实 import 会被吞）
-                out += c
-                prevToken = '/'
-                i += 1
-                continue
-            }
-            // 注释：掩码为等量空格，**保留换行与长度**（M4：行号/列号都不偏移）
-            out += src.slice(i, end + 2).replace(/[^\n]/g, ' ')
-            i = end + 2
-            continue
-        }
-        out += c
-        if (!/\s/.test(c)) prevToken = c
-        i += 1
-    }
-    return out
-}
-
 const IMPORT_KEYWORD_RE = /\b(import|export)\b/g
 const FROM_RE = /\bfrom\s*(['"])([^'"]+)\1/g
 const SIDE_EFFECT_RE = /\bimport\s*(['"])([^'"]+)\1/g

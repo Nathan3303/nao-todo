@@ -21,6 +21,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
+import { stripComments } from './lib/strip-comments.mjs'
 
 const ROOTS = ['packages/presentation-react', 'apps/mobile']
 const SOURCE_EXTS = ['.ts', '.tsx', '.vue', '.mjs', '.js', '.mts', '.cts']
@@ -45,48 +46,6 @@ const BANNED_SPECIFIERS = [
 ]
 /** `from '<spec>'` / `import '<spec>'` / `import('<spec>')` / `require('<spec>')` */
 const SPECIFIER_RE = /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)(['"])([^'"]+)\1/g
-
-/** 剥离注释（保留字符串字面量），避免注释里的示例文本造成误报 */
-const stripComments = (src) => {
-    let out = ''
-    let i = 0
-    const n = src.length
-    while (i < n) {
-        const c = src[i]
-        if (c === '"' || c === "'" || c === '`') {
-            const quote = c
-            out += c
-            i += 1
-            while (i < n) {
-                if (src[i] === '\\') {
-                    out += src.slice(i, i + 2)
-                    i += 2
-                    continue
-                }
-                out += src[i]
-                if (src[i] === quote) {
-                    i += 1
-                    break
-                }
-                i += 1
-            }
-            continue
-        }
-        if (c === '/' && src[i + 1] === '/') {
-            const nl = src.indexOf('\n', i)
-            i = nl === -1 ? n : nl
-            continue
-        }
-        if (c === '/' && src[i + 1] === '*') {
-            const end = src.indexOf('*/', i + 2)
-            i = end === -1 ? n : end + 2
-            continue
-        }
-        out += c
-        i += 1
-    }
-    return out
-}
 
 const offenders = []
 let scanned = 0

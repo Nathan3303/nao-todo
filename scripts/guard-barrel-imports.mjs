@@ -21,6 +21,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import process from 'node:process'
+import { stripComments } from './lib/strip-comments.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
@@ -90,35 +91,6 @@ const readString = (src, i) => {
         j += 1
     }
     return { end: n }
-}
-
-/** 剥离注释（保留字符串字面量，避免误伤模块说明符）；用于导出符号表的正则扫描 */
-const stripComments = (src) => {
-    let out = ''
-    let i = 0
-    const n = src.length
-    while (i < n) {
-        const c = src[i]
-        if (c === '"' || c === "'" || c === '`') {
-            const { end } = readString(src, i)
-            out += src.slice(i, end)
-            i = end
-            continue
-        }
-        if (c === '/' && src[i + 1] === '/') {
-            const nl = src.indexOf('\n', i)
-            i = nl === -1 ? n : nl
-            continue
-        }
-        if (c === '/' && src[i + 1] === '*') {
-            const end = src.indexOf('*/', i + 2)
-            i = end === -1 ? n : end + 2
-            continue
-        }
-        out += c
-        i += 1
-    }
-    return out
 }
 
 /**
