@@ -7,8 +7,7 @@ import { afterEach, describe, expect, it } from 'vite-plus/test'
 import {
     collectModuleUsages,
     readBaseBaseline,
-    runLayerBoundaries,
-    stripComments
+    runLayerBoundaries
 } from '../../../scripts/guard-layer-boundaries.mjs'
 
 /**
@@ -150,7 +149,7 @@ describe('分类器（5 类 + 反例）', () => {
             "import { loadAudit } from '@nao-todo/infrastructure/src/persistence-sync/audit-log'",
             ''
         ].join('\n')
-        const usages = collectModuleUsages(stripComments(source))
+        const usages = collectModuleUsages(source)
         expect(usages).toHaveLength(1)
         expect(usages[0]?.specifier).toBe('@nao-todo/infrastructure/src/persistence-sync/audit-log')
     })
@@ -165,7 +164,7 @@ describe('M4：行号不因剥注释偏移（块注释按换行数补位）', ()
             "import { syncService } from '@nao-todo/infrastructure/src/persistence-sync/sync-service'",
             ''
         ].join('\n')
-        const usages = collectModuleUsages(stripComments(source))
+        const usages = collectModuleUsages(source)
         expect(usages).toHaveLength(1)
         expect(usages[0]?.line).toBe(4)
     })
@@ -199,9 +198,9 @@ describe('F2：注释剥离不得被正则/字符串骗过（掩码 + 未闭合�
         expect(result.violations.join('\n')).toContain('新增越界：apps/web/src/regex-trap.ts')
 
         const source = `const pattern = /[/*]/\n${INFRA}\n`
-        expect(
-            collectModuleUsages(stripComments(source)).map((usage) => usage.specifier)
-        ).toContain('@nao-todo/infrastructure/src/persistence-sync/sync-service')
+        expect(collectModuleUsages(source).map((usage) => usage.specifier)).toContain(
+            '@nao-todo/infrastructure/src/persistence-sync/sync-service'
+        )
     })
 
     it('② 真注释里写 @nao-todo/infrastructure（复刻 use-task-history.ts）⇒ 不计命中（绿）', () => {
@@ -212,7 +211,7 @@ describe('F2：注释剥离不得被正则/字符串骗过（掩码 + 未闭合�
             ''
         ].join('\n')
         expect(
-            collectModuleUsages(stripComments(source)).filter((usage) =>
+            collectModuleUsages(source).filter((usage) =>
                 usage.specifier.startsWith('@nao-todo/infrastructure')
             )
         ).toEqual([])
@@ -222,9 +221,7 @@ describe('F2：注释剥离不得被正则/字符串骗过（掩码 + 未闭合�
         const source = ["const a = '/* 不是注释'", 'const b = `/* 也不是 ${a}`', INFRA, ''].join(
             '\n'
         )
-        const specifiers = collectModuleUsages(stripComments(source)).map(
-            (usage) => usage.specifier
-        )
+        const specifiers = collectModuleUsages(source).map((usage) => usage.specifier)
         expect(specifiers).toContain('@nao-todo/infrastructure/src/persistence-sync/sync-service')
     })
 
@@ -238,7 +235,7 @@ describe('F2：注释剥离不得被正则/字符串骗过（掩码 + 未闭合�
             "} from '@nao-todo/infrastructure/src/persistence-sync/sync-status'",
             ''
         ].join('\n')
-        const usages = collectModuleUsages(stripComments(source))
+        const usages = collectModuleUsages(source)
         expect(usages).toHaveLength(1)
         expect(usages[0]?.line).toBe(6)
     })
@@ -257,9 +254,9 @@ describe('F2 同族（T833）：正则字面量识别（三段式构造 / 除法
             ''
         ].join('\n')
         // 剥注释后越界仍在（正则内的 `/*` 不再开启注释态）
-        expect(
-            collectModuleUsages(stripComments(source)).map((usage) => usage.specifier)
-        ).toContain('@nao-todo/infrastructure/src/persistence-sync/sync-service')
+        expect(collectModuleUsages(source).map((usage) => usage.specifier)).toContain(
+            '@nao-todo/infrastructure/src/persistence-sync/sync-service'
+        )
 
         const root = makeRoot({
             config: BASE_CONFIG,
@@ -278,9 +275,9 @@ describe('F2 同族（T833）：正则字面量识别（三段式构造 / 除法
             'export const hit = ok',
             ''
         ].join('\n')
-        expect(
-            collectModuleUsages(stripComments(source)).map((usage) => usage.specifier)
-        ).toContain('@nao-todo/infrastructure/src/persistence-sync/sync-service')
+        expect(collectModuleUsages(source).map((usage) => usage.specifier)).toContain(
+            '@nao-todo/infrastructure/src/persistence-sync/sync-service'
+        )
 
         const root = makeRoot({
             config: BASE_CONFIG,
@@ -298,16 +295,16 @@ describe('F2 同族（T833）：正则字面量识别（三段式构造 / 除法
             '/* 尾部注释提供闭合 */',
             ''
         ].join('\n')
-        expect(
-            collectModuleUsages(stripComments(source)).map((usage) => usage.specifier)
-        ).toContain('@nao-todo/infrastructure/src/persistence-sync/sync-service')
+        expect(collectModuleUsages(source).map((usage) => usage.specifier)).toContain(
+            '@nao-todo/infrastructure/src/persistence-sync/sync-service'
+        )
     })
 
     it('② 除法 `a / b` 不得误进正则态 ⇒ 正常判定（该红照红）', () => {
         const source = ['const x = a / b', INFRA, 'export const y = x', ''].join('\n')
-        expect(
-            collectModuleUsages(stripComments(source)).map((usage) => usage.specifier)
-        ).toContain('@nao-todo/infrastructure/src/persistence-sync/sync-service')
+        expect(collectModuleUsages(source).map((usage) => usage.specifier)).toContain(
+            '@nao-todo/infrastructure/src/persistence-sync/sync-service'
+        )
 
         const root = makeRoot({
             config: BASE_CONFIG,
@@ -326,7 +323,7 @@ describe('F2 同族（T833）：正则字面量识别（三段式构造 / 除法
             ''
         ].join('\n')
         expect(
-            collectModuleUsages(stripComments(source)).filter((usage) =>
+            collectModuleUsages(source).filter((usage) =>
                 usage.specifier.startsWith('@nao-todo/infrastructure')
             )
         ).toEqual([])
@@ -334,9 +331,9 @@ describe('F2 同族（T833）：正则字面量识别（三段式构造 / 除法
 
     it('③ 正则自身含 `*/`（`/[/*][*/]/`）⇒ 越界照红', () => {
         const source = ['const re = /[/*][*/]/', INFRA, ''].join('\n')
-        expect(
-            collectModuleUsages(stripComments(source)).map((usage) => usage.specifier)
-        ).toContain('@nao-todo/infrastructure/src/persistence-sync/sync-service')
+        expect(collectModuleUsages(source).map((usage) => usage.specifier)).toContain(
+            '@nao-todo/infrastructure/src/persistence-sync/sync-service'
+        )
         const root = makeRoot({
             config: BASE_CONFIG,
             files: { ...BASE_FILES, 'apps/web/src/regex-star.ts': source }
@@ -352,7 +349,7 @@ describe('F2 同族（T833）：正则字面量识别（三段式构造 / 除法
             ''
         ].join('\n')
         expect(
-            collectModuleUsages(stripComments(source)).filter((usage) =>
+            collectModuleUsages(source).filter((usage) =>
                 usage.specifier.startsWith('@nao-todo/infrastructure')
             )
         ).toEqual([])
@@ -370,7 +367,7 @@ describe('F2 同族（T833）：正则字面量识别（三段式构造 / 除法
             ''
         ].join('\n')
         expect(
-            collectModuleUsages(stripComments(source)).filter((usage) =>
+            collectModuleUsages(source).filter((usage) =>
                 usage.specifier.startsWith('@nao-todo/infrastructure')
             )
         ).toEqual([])
@@ -383,9 +380,7 @@ describe('#423 收敛解：`)` / `]` / 标识符后的 `/` 纳入正则候选', 
 
     /** 断言「说明符仍可见」+「仓扫判红」（两路都要，防只测其中一层） */
     const assertDetected = (source: string, name: string) => {
-        expect(
-            collectModuleUsages(stripComments(source)).map((usage) => usage.specifier)
-        ).toContain(LOCAL_SPEC)
+        expect(collectModuleUsages(source).map((usage) => usage.specifier)).toContain(LOCAL_SPEC)
         const root = makeRoot({
             config: BASE_CONFIG,
             files: { ...BASE_FILES, [`apps/web/src/${name}.ts`]: source }
@@ -445,9 +440,7 @@ describe('#423 收敛解：`)` / `]` / 标识符后的 `/` 纳入正则候选', 
             INFRA_LOCAL,
             ''
         ].join('\n')
-        expect(collectModuleUsages(stripComments(source)).map((usage) => usage.specifier)).toEqual([
-            LOCAL_SPEC
-        ])
+        expect(collectModuleUsages(source).map((usage) => usage.specifier)).toEqual([LOCAL_SPEC])
     })
 })
 
@@ -459,31 +452,31 @@ describe('#426 G1 缺口：正则候选位置紧跟的注释必须被掩码', ()
 
     it('① `if (s) // …` 行注释被掩码（注释里的 import 消失）', () => {
         const source = `if (s) // ${KERNEL_COMMENT_IMPORT}\nexport const ok = 1\n`
-        expect(collectModuleUsages(stripComments(source))).toEqual([])
+        expect(collectModuleUsages(source)).toEqual([])
     })
 
     it('② `throw // …` 行注释被掩码（同一正则候选前导）', () => {
         const source = `throw // ${KERNEL_COMMENT_IMPORT}\n`
-        expect(collectModuleUsages(stripComments(source))).toEqual([])
+        expect(collectModuleUsages(source)).toEqual([])
     })
 
     it('③ `if (s) /* … */` 块注释被掩码', () => {
         const source = `if (s) /* ${KERNEL_COMMENT_IMPORT} */\nexport const ok = 1\n`
-        expect(collectModuleUsages(stripComments(source))).toEqual([])
+        expect(collectModuleUsages(source)).toEqual([])
     })
 
     it('④ 正向保真：#423 原例仍按正则处理（不回退）', () => {
         for (const first of ['if (s) /[a/*]/.test(s)', 'throw /[a/*]/']) {
             const source = [first, INFRA_LOCAL, ''].join('\n')
-            expect(
-                collectModuleUsages(stripComments(source)).map((usage) => usage.specifier)
-            ).toEqual([INFRA_LOCAL_SPEC])
+            expect(collectModuleUsages(source).map((usage) => usage.specifier)).toEqual([
+                INFRA_LOCAL_SPEC
+            ])
         }
     })
 
     it('⑤ `if (s) // …` 之后的真实越界 import 仍红（未吞后续代码）', () => {
         const source = ['if (s) // 说明', INFRA_LOCAL, ''].join('\n')
-        expect(collectModuleUsages(stripComments(source)).map((usage) => usage.specifier)).toEqual([
+        expect(collectModuleUsages(source).map((usage) => usage.specifier)).toEqual([
             INFRA_LOCAL_SPEC
         ])
         const root = makeRoot({
@@ -872,5 +865,227 @@ describe('六道校验（fixture 根注入）', () => {
         expect(result.ok).toBe(false)
         expect(result.violations.join('\n')).toContain('自身基线 JSON 解析失败')
         expect(result.summary.files).toBe(0)
+    })
+})
+describe('#432 AST 解析（新增覆盖 / fail-closed / .vue）', () => {
+    const INFRA_SPEC = '@nao-todo/infrastructure/src/persistence-sync/sync-service'
+    const INFRA = `import { syncService } from '${INFRA_SPEC}'`
+
+    it('① #432 构造：`await /[a/*]/` + 尾部块注释 + 中间越界 ⇒ 命中（旧实现 []）', () => {
+        const source = [
+            'const f = async (s: string) => {',
+            '    await /[a/*]/.test(s)',
+            '}',
+            INFRA,
+            '/* 尾部注释 */',
+            ''
+        ].join('\n')
+        expect(collectModuleUsages(source).map((usage) => usage.specifier)).toEqual([INFRA_SPEC])
+
+        const root = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, 'apps/web/src/await-regex.ts': source }
+        })
+        const result = run(root)
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('新增越界：apps/web/src/await-regex.ts')
+    })
+
+    it('② 除法反例：`a / b`、`await x / 2`、`total / 2` 不产生伪命中（越界照红）', () => {
+        const source = [
+            'const a = b / c',
+            'const f = async () => {',
+            '    const y = await x / 2',
+            '}',
+            'if (ok) total / 2',
+            INFRA,
+            ''
+        ].join('\n')
+        const usages = collectModuleUsages(source)
+        expect(usages.map((usage) => usage.specifier)).toEqual([INFRA_SPEC])
+
+        const root = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, 'apps/web/src/division-ast.ts': source }
+        })
+        expect(run(root).ok).toBe(false)
+    })
+
+    it('③ #423 三例原文入参：`if (s)` / `throw` / `= /…/` 均仍命中', () => {
+        for (const [first, name] of [
+            ['if (s) /[a/*]/.test(s)', 'raw-if'],
+            ['throw /[a/*]/', 'raw-throw'],
+            ['const r = /[a/*]/', 'raw-eq']
+        ] as const) {
+            const source = [first, INFRA, '/* 尾部注释 */', ''].join('\n')
+            expect(
+                collectModuleUsages(source).map((usage) => usage.specifier),
+                name
+            ).toEqual([INFRA_SPEC])
+            const root = makeRoot({
+                config: BASE_CONFIG,
+                files: { ...BASE_FILES, [`apps/web/src/${name}.ts`]: source }
+            })
+            const result = run(root)
+            expect(result.ok, name).toBe(false)
+            expect(result.violations.join('\n'), name).toContain(
+                `新增越界：apps/web/src/${name}.ts`
+            )
+        }
+    })
+
+    it('④ `.vue`：`<script setup>` 内越界 ⇒ 红且行号为文件真实行', () => {
+        const source = [
+            '<template><div /></template>',
+            '<script setup lang="ts">',
+            INFRA,
+            '</script>',
+            ''
+        ].join('\n')
+        expect(collectModuleUsages(source, { fileName: 'probe.vue' })).toEqual([
+            { specifier: INFRA_SPEC, kind: 'runtime', line: 3, interpolated: false }
+        ])
+
+        const root = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, 'apps/web/src/probe.vue': source }
+        })
+        const result = run(root)
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('新增越界：apps/web/src/probe.vue:3')
+    })
+
+    it('⑤ `.vue`：双 script 块行号不串；未闭合 `<script>` ⇒ fail-closed 红', () => {
+        const dual = [
+            '<script lang="ts">',
+            'const a = 1',
+            '</script>',
+            '<script setup lang="ts">',
+            INFRA,
+            '</script>',
+            ''
+        ].join('\n')
+        expect(collectModuleUsages(dual, { fileName: 'dual.vue' })[0]?.line).toBe(5)
+
+        const unclosed = ['<script lang="ts">', INFRA, ''].join('\n')
+        expect(() => collectModuleUsages(unclosed, { fileName: 'bad.vue' })).toThrow(
+            /未闭合的 <script>/
+        )
+        const root = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, 'apps/web/src/bad.vue': unclosed }
+        })
+        const result = run(root)
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('解析失败：apps/web/src/bad.vue')
+    })
+
+    it('⑥ `export type { … } from` ⇒ type；`export * from` ⇒ runtime（lexer 会丢 type）', () => {
+        const source = [
+            `export type { SyncService } from '${INFRA_SPEC}'`,
+            `export * from '${INFRA_SPEC}'`,
+            ''
+        ].join('\n')
+        expect(collectModuleUsages(source)).toEqual([
+            { specifier: INFRA_SPEC, kind: 'type', line: 1, interpolated: false },
+            { specifier: INFRA_SPEC, kind: 'runtime', line: 2, interpolated: false }
+        ])
+    })
+
+    it('⑦ `import x = require(…)` 与 `require(…)` ⇒ runtime', () => {
+        const source = [
+            `import svc = require('${INFRA_SPEC}')`,
+            `const db = require('@nao-todo/infrastructure/src/persistence-local/db/local-database')`,
+            ''
+        ].join('\n')
+        expect(collectModuleUsages(source).map((usage) => [usage.specifier, usage.kind])).toEqual([
+            [INFRA_SPEC, 'runtime'],
+            ['@nao-todo/infrastructure/src/persistence-local/db/local-database', 'runtime']
+        ])
+    })
+
+    it('⑧ 解析失败 ⇒ 红（文件:行 + 摘要），不静默空集；空扫描 0 文件仍红', () => {
+        const broken = "import { a from '@nao-todo/infrastructure/x'\n"
+        expect(() => collectModuleUsages(broken, { fileName: 'broken.ts' })).toThrow(
+            /解析失败：broken\.ts:1/
+        )
+        const root = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, 'apps/web/src/broken.ts': broken }
+        })
+        const result = run(root)
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('解析失败：apps/web/src/broken.ts')
+
+        const empty = makeRoot({ config: BASE_CONFIG })
+        const emptyResult = run(empty)
+        expect(emptyResult.ok).toBe(false)
+        expect(emptyResult.violations.join('\n')).toContain('扫描到 0 个源文件')
+    })
+})
+describe('#432 D1：含插值的动态说明符 fail-closed', () => {
+    const INFRA_SPEC = '@nao-todo/infrastructure/src/persistence-sync/sync-service'
+    /** 反引号用 fromCharCode 拼：避免本文件源码出现「import( + 反引号」，被 kernel 守卫静态扫成真实动态说明符 */
+    const TICK = String.fromCharCode(96)
+    const dynamicImport = (specifierSource: string) => `import(${TICK}${specifierSource}${TICK})`
+
+    it('① 含 `${}` 的越界动态 import ⇒ 红（文案含 fail-closed，不看前缀）', () => {
+        const source = [
+            'const load = async (base: string) => {',
+            '    await ' + dynamicImport('${base}/' + INFRA_SPEC),
+            '}',
+            ''
+        ].join('\n')
+        expect(collectModuleUsages(source)[0]?.interpolated).toBe(true)
+
+        const root = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, 'apps/web/src/dyn-interp.ts': source }
+        })
+        const result = run(root)
+        expect(result.ok).toBe(false)
+        const text = result.violations.join('\n')
+        expect(text).toContain('动态说明符无法静态校验（fail-closed）')
+        expect(text).toContain('apps/web/src/dyn-interp.ts:2')
+    })
+
+    it('② 无插值模板 ⇒ 仍按静态说明符判（越界红 / 普通相对路径绿）', () => {
+        const forbidden = 'export const load = () => ' + dynamicImport(INFRA_SPEC) + '\n'
+        expect(collectModuleUsages(forbidden)[0]).toMatchObject({
+            specifier: INFRA_SPEC,
+            kind: 'runtime',
+            interpolated: false
+        })
+        const badRoot = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, 'apps/web/src/dyn-static.ts': forbidden }
+        })
+        expect(run(badRoot).violations.join('\n')).toContain('新增越界：apps/web/src/dyn-static.ts')
+
+        const benign = 'export const load = () => ' + dynamicImport('./local') + '\n'
+        const okRoot = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, 'apps/web/src/dyn-benign.ts': benign }
+        })
+        expect(run(okRoot).violations).toEqual([])
+    })
+
+    it('③ 含 `${}` 但目标是包根 ⇒ 也红（fail-closed 只看能否静态判定）', () => {
+        const source = [
+            'const load = async (name: string) => {',
+            '    await ' + dynamicImport('@nao-todo/domain-task/${name}'),
+            '}',
+            ''
+        ].join('\n')
+        expect(collectModuleUsages(source)[0]?.interpolated).toBe(true)
+
+        const root = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, 'apps/web/src/dyn-root.ts': source }
+        })
+        const result = run(root)
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('apps/web/src/dyn-root.ts:2')
+        expect(result.violations.join('\n')).toContain('fail-closed')
     })
 })

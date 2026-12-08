@@ -9,17 +9,14 @@
  *  2. 文件类型 = `.ts / .tsx / .mts / .cts / .js / .mjs / .vue`；
  *  3. 排除 = `__tests__/`、`*.test.ts`、`dist|out|build|coverage`；`*.d.ts` **当前不计**（写死，值为 0）；
  *  4. 命中 = 说明符**以 `@nao-todo/infrastructure` 开头**（含根桶与 `/src/*` 全部子路径）；
- *  5. **先剥注释再匹配**（`apps/web/src/hooks/use-task-history.ts` 注释里就有这串路径，不剥必误报）。
- *     剥离做法 = **掩码**：注释字符换成空格（保留换行与列宽），行号/列号不偏移（M4）；
- *     **`/*` 找不到配对的 `*\/` ⇒ 不当注释、原样保留**（例：正则字面量 `/[\/*]/` 会被误判成注释开头，
- *     若按注释吞到 EOF 则后续真实 import 消失 ⇒ 越界可恒绿 · F2）。
+ *  5. **AST 取说明符**（Issue #432）：用 TS Compiler API 解析原文（`scripts/lib/collect-module-usages.mjs`），
+ *     注释 / 字符串 / 正则/除号三义歧义不再存在。解析诊断 ⇒ **fail-closed 红**（文件:行 + 摘要），
+ *     ⛔ 不得静默返回空集；`.vue` 取 `<script>` / `<script setup>` 块后解析。
  *
  * 二、分类器（唯一脆弱点，夹具在 `packages/shared/__tests__/guard-layer-boundaries.test.ts`）
  *  - `import type { … }`（含多行）· `export type { … }` · 行内 `import { type A, type B }` ⇒ **type**；
  *  - 混合 `import { f, type A }` / 默认导入 / 命名空间导入 / 再导出值 ⇒ **runtime**（fail-closed）；
- *  - 副作用 `import 'x'` / 动态 `import('x')` / `require('x')` ⇒ **runtime**；
- *  - 实现要点：语句头从**最近的 `import`/`export` 关键字**起算（不能用 `from` 行回退 —— 多行
- *    `import type {\n…\n} from` 会丢 `type`，arch 第一版正是踩这里把 `conflict-diff.ts` 误判成 runtime）。
+ *  - 副作用 `import 'x'` / 动态 `import('x')` / `require('x')` / `import x = require('x')` ⇒ **runtime**。
  *
  * 三、白名单语义
  *  - `assembly`（`scripts/layer-boundaries.json`）= **文件模式**白名单：允许当前不存在的模式
@@ -51,7 +48,7 @@
  *    `@nao-todo/infrastructure/src/*` 深路径为既有决策，由 `guard:mobile-imports` 单独守护，
  *    改动需用户授权）。
  *
- * 六、行号口径：一律取**说明符所在行**（`from` 那行）；剥注释时按内容补等量换行，行号不偏移（M4）。
+ * 六、行号口径：一律取**说明符所在行**（`from` 那行）；`.vue` 按 `<script>` 块偏移换成文件真实行号。
  *
  * 用法：`pnpm run guard:layer-boundaries`（CI `check` 作业同权）；退出码 0 通过 / 1 违规 / 2 用法错误。
  */
@@ -60,10 +57,10 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, posix, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { stripComments } from './lib/strip-comments.mjs'
+import { collectModuleUsages, ModuleParseError } from './lib/collect-module-usages.mjs'
 
-/** 掩码实现已抽到 `scripts/lib/strip-comments.mjs`（单一实现 · #426 G1）；此处再导出供夹具使用 */
-export { stripComments }
+/** AST 解析入口（Issue #432 第 1 步）；此处再导出供夹具使用 */
+export { collectModuleUsages }
 
 /** 仓库根（本文件位于 `<root>/scripts/`） */
 export const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
@@ -99,67 +96,39 @@ export const FORBIDDEN_PREFIX = '@nao-todo/infrastructure'
 export const CONFIG_PATH = 'scripts/layer-boundaries.json'
 
 /**
- * 剥离注释（保留字符串字面量），避免注释里的示例路径造成误报
- * @description 与 `guard-mobile-imports.mjs` 同一手法（先例 `t675`）。
- * @param {string} src
- * @returns {string}
+ * 读取并收集模块说明符；解析失败 ⇒ **fail-closed**
+ * @description ⛔ 不得因解析失败静默返回空集（空集 = 恒绿）。诊断已含 文件:行 + 摘要，
+ *              直接进违规列表；调用方拿到 `null` 后跳过本文件其余判定。
+ *              **含 `${…}` 插值的动态说明符 ⇒ 直接违规**（fail-closed：无法静态校验，
+ *              不看目标前缀；与 `#426` G2 同口径），静态说明符才进入后续判定。
+ * @param {string} source
+ * @param {string} file
+ * @param {string[]} violations
+ * @returns {{ specifier: string, kind: 'type' | 'runtime', line: number, interpolated: boolean }[] | null}
  */
-const IMPORT_KEYWORD_RE = /\b(import|export)\b/g
-const FROM_RE = /\bfrom\s*(['"])([^'"]+)\1/g
-const SIDE_EFFECT_RE = /\bimport\s*(['"])([^'"]+)\1/g
-const DYNAMIC_IMPORT_RE = /\bimport\s*\(\s*(['"])([^'"]+)\1\s*\)/g
-const REQUIRE_RE = /\brequire\s*\(\s*(['"])([^'"]+)\1\s*\)/g
-
-/**
- * 分类一条 import/export 语句的**头部**（`import`/`export` 关键字 → `from` 之前）
- * @description 5 类判定见头注释第二节；⚠️ 头部必须从语句关键字起算（多行 `import type {` 保留 `type`）。
- * @param {string} head 例如 `import type {\n A,\n B\n} ` / `import { f, type A } ` / `export type { A } `
- * @returns {'type' | 'runtime'}
- */
-export const classifyStatementHead = (head) => {
-    const collapsed = head.replace(/\s+/g, ' ').trim()
-    if (/^export\s+type\b/.test(collapsed)) return 'type'
-    if (/^import\s+type\b/.test(collapsed)) return 'type'
-    const named = /\{([\s\S]*)\}\s*$/.exec(collapsed)
-    if (named) {
-        const items = named[1]
-            .split(',')
-            .map((item) => item.trim())
-            .filter((item) => item.length > 0)
-        if (items.length > 0 && items.every((item) => /^type[\s]/.test(item))) return 'type'
-    }
-    // 默认导入 / 命名空间导入 / 再导出值 / 混合命名（fail-closed）
-    return 'runtime'
-}
-
-/**
- * 收集一个源文件里的**全部**模块说明符与分类
- * @param {string} source 已剥注释的源码
- * @returns {{ specifier: string, kind: 'type' | 'runtime', line: number }[]}
- */
-export const collectModuleUsages = (source) => {
-    /** @type {{ specifier: string, kind: 'type' | 'runtime', line: number }[]} */
-    const usages = []
-    const lineOf = (index) => source.slice(0, index).split('\n').length
-    for (const match of source.matchAll(FROM_RE)) {
-        // 语句头 = 最近的 import/export 关键字起算（⛔ 不能用 `from` 行回退：多行 import type 会丢 type）
-        let start = 0
-        for (const keyword of source.slice(0, match.index).matchAll(IMPORT_KEYWORD_RE)) {
-            start = /** @type {RegExpMatchArray} */ (keyword).index ?? 0
+const collectUsagesOrReport = (source, file, violations) => {
+    try {
+        const usages = collectModuleUsages(source, { fileName: file })
+        /** @type {typeof usages} */
+        const staticUsages = []
+        for (const usage of usages) {
+            if (usage.interpolated) {
+                violations.push(
+                    `动态说明符无法静态校验（fail-closed）：${file}:${usage.line} → \`${usage.specifier}\``
+                )
+                continue
+            }
+            staticUsages.push(usage)
         }
-        usages.push({
-            specifier: match[2],
-            kind: classifyStatementHead(source.slice(start, match.index)),
-            // 行号取**说明符所在行**（`from` 那行）：多行 import 的语句头在第 1 行，人工核对按 grep 会更自然
-            line: lineOf(match.index ?? 0)
-        })
-    }
-    for (const re of [SIDE_EFFECT_RE, DYNAMIC_IMPORT_RE, REQUIRE_RE]) {
-        for (const match of source.matchAll(re)) {
-            usages.push({ specifier: match[2], kind: 'runtime', line: lineOf(match.index ?? 0) })
+        return staticUsages
+    } catch (error) {
+        if (error instanceof ModuleParseError) {
+            violations.push(error.message)
+        } else {
+            violations.push(`解析失败：${file}：${String(error?.message ?? error)}`)
         }
+        return null
     }
-    return usages
 }
 
 /**
@@ -360,8 +329,13 @@ export const runLayerBoundaries = (options = {}) => {
         }
         for (const file of files) {
             scanned += 1
-            const source = stripComments(readFileSync(join(root, file), 'utf8'))
-            const usages = collectModuleUsages(source).filter((usage) =>
+            const allUsages = collectUsagesOrReport(
+                readFileSync(join(root, file), 'utf8'),
+                file,
+                violations
+            )
+            if (!allUsages) continue
+            const usages = allUsages.filter((usage) =>
                 usage.specifier.startsWith(FORBIDDEN_PREFIX)
             )
             if (usages.length === 0) continue
@@ -541,8 +515,13 @@ export const runLayerBoundaries = (options = {}) => {
     for (const rel of SCAN_ROOTS) {
         for (const file of walkSources(root, rel)) {
             if (!file.includes('/components/')) continue
-            const source = stripComments(readFileSync(join(root, file), 'utf8'))
-            for (const usage of collectModuleUsages(source)) {
+            const usages = collectUsagesOrReport(
+                readFileSync(join(root, file), 'utf8'),
+                file,
+                violations
+            )
+            if (!usages) continue
+            for (const usage of usages) {
                 if (usage.specifier.startsWith('@nao-todo/')) continue
                 const target = resolveSpecifierCandidates(file, usage.specifier).find(
                     (candidate) =>
@@ -565,8 +544,13 @@ export const runLayerBoundaries = (options = {}) => {
     for (const rel of ZERO_TOLERANCE_ROOTS) {
         if (!existsSync(join(root, rel))) continue
         for (const file of walkSources(root, rel)) {
-            const source = stripComments(readFileSync(join(root, file), 'utf8'))
-            for (const usage of collectModuleUsages(source)) {
+            const usages = collectUsagesOrReport(
+                readFileSync(join(root, file), 'utf8'),
+                file,
+                violations
+            )
+            if (!usages) continue
+            for (const usage of usages) {
                 if (!usage.specifier.startsWith(FORBIDDEN_PREFIX)) continue
                 violations.push(
                     `${rel} 禁引 ${FORBIDDEN_PREFIX}：${file}:${usage.line} → '${usage.specifier}'`
@@ -580,8 +564,13 @@ export const runLayerBoundaries = (options = {}) => {
         .map((entry) => `packages/${entry}`)
     for (const rel of domainRoots) {
         for (const file of walkSources(root, rel)) {
-            const source = stripComments(readFileSync(join(root, file), 'utf8'))
-            for (const usage of collectModuleUsages(source)) {
+            const usages = collectUsagesOrReport(
+                readFileSync(join(root, file), 'utf8'),
+                file,
+                violations
+            )
+            if (!usages) continue
+            for (const usage of usages) {
                 if (!DOMAIN_FORBIDDEN.some((prefix) => usage.specifier.startsWith(prefix))) continue
                 violations.push(
                     `领域层禁引：${file}:${usage.line} → '${usage.specifier}'（AC5：类型与值均为 0）`

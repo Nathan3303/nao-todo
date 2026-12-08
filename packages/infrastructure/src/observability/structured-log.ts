@@ -84,7 +84,9 @@ export const STRUCTURED_LOG_EVENTS = {
     /** 可见窗口自动刷新（T654 / 同步感知 A′；只记事件，不进用户可见面） */
     SYNC_AUTO_REFRESH_FAILED: 'sync.auto-refresh.failed',
     SYNC_AUTO_REFRESH_STOPPED: 'sync.auto-refresh.stopped',
-    SYNC_AUTO_REFRESH_BROADCAST: 'sync.auto-refresh.broadcast-hit'
+    SYNC_AUTO_REFRESH_BROADCAST: 'sync.auto-refresh.broadcast-hit',
+    /** 任务记录层戳字段坏值归一（`#430`；只记字段名 / 类型，⛔ 不含业务值） */
+    TASK_RECORD_STAMP_NORMALIZED: 'task.record.stamp-normalized'
 } as const
 
 /** 事件名（固定常量并集） */
