@@ -99,14 +99,28 @@ export const CONFIG_PATH = 'scripts/layer-boundaries.json'
  * 读取并收集模块说明符；解析失败 ⇒ **fail-closed**
  * @description ⛔ 不得因解析失败静默返回空集（空集 = 恒绿）。诊断已含 文件:行 + 摘要，
  *              直接进违规列表；调用方拿到 `null` 后跳过本文件其余判定。
+ *              **含 `${…}` 插值的动态说明符 ⇒ 直接违规**（fail-closed：无法静态校验，
+ *              不看目标前缀；与 `#426` G2 同口径），静态说明符才进入后续判定。
  * @param {string} source
  * @param {string} file
  * @param {string[]} violations
- * @returns {{ specifier: string, kind: 'type' | 'runtime', line: number }[] | null}
+ * @returns {{ specifier: string, kind: 'type' | 'runtime', line: number, interpolated: boolean }[] | null}
  */
 const collectUsagesOrReport = (source, file, violations) => {
     try {
-        return collectModuleUsages(source, { fileName: file })
+        const usages = collectModuleUsages(source, { fileName: file })
+        /** @type {typeof usages} */
+        const staticUsages = []
+        for (const usage of usages) {
+            if (usage.interpolated) {
+                violations.push(
+                    `动态说明符无法静态校验（fail-closed）：${file}:${usage.line} → \`${usage.specifier}\``
+                )
+                continue
+            }
+            staticUsages.push(usage)
+        }
+        return staticUsages
     } catch (error) {
         if (error instanceof ModuleParseError) {
             violations.push(error.message)

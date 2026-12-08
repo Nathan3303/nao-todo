@@ -143,14 +143,19 @@ const classifyExport = (node) => {
     return 'runtime'
 }
 
-/** 动态 import / require 的第一个实参：字符串或无插值模板；有插值模板保留原文（fail-closed 前缀判定） */
+/** 动态 import / require 的第一个实参：无插值字符串/模板 ⇒ 静态；含 `${…}` ⇒ `interpolated: true`（fail-closed） */
 const expressionSpecifier = (node, sourceFile) => {
     if (!node) return null
     if (ts.isStringLiteralLike(node)) {
-        return { text: node.text, start: node.getStart(sourceFile) }
+        return { text: node.text, start: node.getStart(sourceFile), interpolated: false }
     }
     if (ts.isTemplateExpression(node)) {
-        return { text: node.getText(sourceFile).slice(1, -1), start: node.getStart(sourceFile) }
+        // TemplateExpression 必有插值；保留原文（含 `${…}`）供告警片段使用
+        return {
+            text: node.getText(sourceFile).slice(1, -1),
+            start: node.getStart(sourceFile),
+            interpolated: true
+        }
     }
     return null
 }
@@ -159,7 +164,7 @@ const expressionSpecifier = (node, sourceFile) => {
  * 从已解析的 SourceFile 收集说明符
  * @param {ts.SourceFile} sourceFile
  * @param {number} lineOffset `.vue` 块在文件中的行偏移
- * @param {{ specifier: string, kind: 'type' | 'runtime', line: number }[]} out
+ * @param {{ specifier: string, kind: 'type' | 'runtime', line: number, interpolated: boolean }[]} out
  */
 const collectFromSourceFile = (sourceFile, lineOffset, out) => {
     const lineOf = (pos) =>
@@ -170,7 +175,8 @@ const collectFromSourceFile = (sourceFile, lineOffset, out) => {
             out.push({
                 specifier: node.moduleSpecifier.text,
                 kind: classifyImport(node),
-                line: lineOf(node.moduleSpecifier.getStart(sourceFile))
+                line: lineOf(node.moduleSpecifier.getStart(sourceFile)),
+                interpolated: false
             })
         } else if (
             ts.isExportDeclaration(node) &&
@@ -180,7 +186,8 @@ const collectFromSourceFile = (sourceFile, lineOffset, out) => {
             out.push({
                 specifier: node.moduleSpecifier.text,
                 kind: classifyExport(node),
-                line: lineOf(node.moduleSpecifier.getStart(sourceFile))
+                line: lineOf(node.moduleSpecifier.getStart(sourceFile)),
+                interpolated: false
             })
         } else if (
             ts.isImportEqualsDeclaration(node) &&
@@ -188,7 +195,12 @@ const collectFromSourceFile = (sourceFile, lineOffset, out) => {
             ts.isStringLiteralLike(node.moduleReference.expression)
         ) {
             const expression = node.moduleReference.expression
-            out.push({ specifier: expression.text, kind: 'runtime', line: lineOf(expression.getStart(sourceFile)) })
+            out.push({
+                specifier: expression.text,
+                kind: 'runtime',
+                line: lineOf(expression.getStart(sourceFile)),
+                interpolated: false
+            })
         } else if (ts.isCallExpression(node)) {
             const isDynamicImport = node.expression.kind === ts.SyntaxKind.ImportKeyword
             const isRequire =
@@ -199,7 +211,8 @@ const collectFromSourceFile = (sourceFile, lineOffset, out) => {
                     out.push({
                         specifier: specifier.text,
                         kind: 'runtime',
-                        line: lineOf(specifier.start)
+                        line: lineOf(specifier.start),
+                        interpolated: specifier.interpolated
                     })
                 }
             }
@@ -213,12 +226,12 @@ const collectFromSourceFile = (sourceFile, lineOffset, out) => {
  * 收集源码里的全部模块说明符
  * @param {string} source 源码原文（⛔ 不要传掩码文本：会丢语句）
  * @param {{ fileName?: string }} [options]
- * @returns {{ specifier: string, kind: 'type' | 'runtime', line: number }[]}
+ * @returns {{ specifier: string, kind: 'type' | 'runtime', line: number, interpolated: boolean }[]}
  * @throws {ModuleParseError} 语法诊断 / 无法取到语句（fail-closed）
  */
 export const collectModuleUsages = (source, options = {}) => {
     const fileName = options.fileName ?? 'file.ts'
-    /** @type {{ specifier: string, kind: 'type' | 'runtime', line: number }[]} */
+    /** @type {{ specifier: string, kind: 'type' | 'runtime', line: number, interpolated: boolean }[]} */
     const usages = []
     if (fileName.toLowerCase().endsWith('.vue')) {
         // 无 `<script>` 块 ⇒ 0 条（合法，如纯模板组件）

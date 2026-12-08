@@ -943,7 +943,7 @@ describe('#432 AST 解析（新增覆盖 / fail-closed / .vue）', () => {
             ''
         ].join('\n')
         expect(collectModuleUsages(source, { fileName: 'probe.vue' })).toEqual([
-            { specifier: INFRA_SPEC, kind: 'runtime', line: 3 }
+            { specifier: INFRA_SPEC, kind: 'runtime', line: 3, interpolated: false }
         ])
 
         const root = makeRoot({
@@ -987,8 +987,8 @@ describe('#432 AST 解析（新增覆盖 / fail-closed / .vue）', () => {
             ''
         ].join('\n')
         expect(collectModuleUsages(source)).toEqual([
-            { specifier: INFRA_SPEC, kind: 'type', line: 1 },
-            { specifier: INFRA_SPEC, kind: 'runtime', line: 2 }
+            { specifier: INFRA_SPEC, kind: 'type', line: 1, interpolated: false },
+            { specifier: INFRA_SPEC, kind: 'runtime', line: 2, interpolated: false }
         ])
     })
 
@@ -1021,5 +1021,71 @@ describe('#432 AST 解析（新增覆盖 / fail-closed / .vue）', () => {
         const emptyResult = run(empty)
         expect(emptyResult.ok).toBe(false)
         expect(emptyResult.violations.join('\n')).toContain('扫描到 0 个源文件')
+    })
+})
+describe('#432 D1：含插值的动态说明符 fail-closed', () => {
+    const INFRA_SPEC = '@nao-todo/infrastructure/src/persistence-sync/sync-service'
+    /** 反引号用 fromCharCode 拼：避免本文件源码出现「import( + 反引号」，被 kernel 守卫静态扫成真实动态说明符 */
+    const TICK = String.fromCharCode(96)
+    const dynamicImport = (specifierSource: string) => `import(${TICK}${specifierSource}${TICK})`
+
+    it('① 含 `${}` 的越界动态 import ⇒ 红（文案含 fail-closed，不看前缀）', () => {
+        const source = [
+            'const load = async (base: string) => {',
+            '    await ' + dynamicImport('${base}/' + INFRA_SPEC),
+            '}',
+            ''
+        ].join('\n')
+        expect(collectModuleUsages(source)[0]?.interpolated).toBe(true)
+
+        const root = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, 'apps/web/src/dyn-interp.ts': source }
+        })
+        const result = run(root)
+        expect(result.ok).toBe(false)
+        const text = result.violations.join('\n')
+        expect(text).toContain('动态说明符无法静态校验（fail-closed）')
+        expect(text).toContain('apps/web/src/dyn-interp.ts:2')
+    })
+
+    it('② 无插值模板 ⇒ 仍按静态说明符判（越界红 / 普通相对路径绿）', () => {
+        const forbidden = 'export const load = () => ' + dynamicImport(INFRA_SPEC) + '\n'
+        expect(collectModuleUsages(forbidden)[0]).toMatchObject({
+            specifier: INFRA_SPEC,
+            kind: 'runtime',
+            interpolated: false
+        })
+        const badRoot = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, 'apps/web/src/dyn-static.ts': forbidden }
+        })
+        expect(run(badRoot).violations.join('\n')).toContain('新增越界：apps/web/src/dyn-static.ts')
+
+        const benign = 'export const load = () => ' + dynamicImport('./local') + '\n'
+        const okRoot = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, 'apps/web/src/dyn-benign.ts': benign }
+        })
+        expect(run(okRoot).violations).toEqual([])
+    })
+
+    it('③ 含 `${}` 但目标是包根 ⇒ 也红（fail-closed 只看能否静态判定）', () => {
+        const source = [
+            'const load = async (name: string) => {',
+            '    await ' + dynamicImport('@nao-todo/domain-task/${name}'),
+            '}',
+            ''
+        ].join('\n')
+        expect(collectModuleUsages(source)[0]?.interpolated).toBe(true)
+
+        const root = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, 'apps/web/src/dyn-root.ts': source }
+        })
+        const result = run(root)
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('apps/web/src/dyn-root.ts:2')
+        expect(result.violations.join('\n')).toContain('fail-closed')
     })
 })
