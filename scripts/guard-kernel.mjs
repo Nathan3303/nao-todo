@@ -143,13 +143,13 @@ export const collectSpecifiers = (source) => {
 }
 
 /**
- * 行数口径 = **`wc -l` 语义**（只数换行符）
- * @description 仓内 `.editorconfig` 为 `insert_final_newline = false` ⇒ 每个文件末行无换行符，
- *              按换行符计数会比「逻辑行数」少 1/文件。选这个口径是为了与维护者/复核用的
- *              `wc -l` **逐文件对得上**（此前用 `split('\n')` 得出的 216 与 `wc -l` 209 差 7，
- *              让上限 250 的余额虚高/虚低都说不清）。改口径 = 改基线。
+ * 行数口径 = **逻辑行数**：`\n` 数 +（非空且不以 `\n` 结尾 ? 1 : 0）
+ * @description 仓内 `.editorconfig` 为 `insert_final_newline = false` ⇒ 末行通常无换行符；
+ *              只数 `\n` 会把「单行无换行文件」计 0（静默少计）。补末行后单行文件 = 1。
+ *              ⛔ 不再宣称与 `wc -l` 等价（`wc -l` 对无尾换行的文件会少计 1）。改口径 = 改基线。
  */
-export const countLines = (source) => (source.match(/\n/g) ?? []).length
+export const countLines = (source) =>
+    (source.match(/\n/g) ?? []).length + (source.length > 0 && !source.endsWith('\n') ? 1 : 0)
 
 /**
  * 统计一段源码里声明的导出符号
