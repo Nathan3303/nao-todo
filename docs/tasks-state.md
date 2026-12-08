@@ -8,6 +8,7 @@
 | 任务号         | 归档锚点                                    | 状态   | 完成日期   |
 | :------------- | :------------------------------------------ | :----- | :--------- |
 | 421            | `docs/tasks-archive.md#batch-421`           | 已合并 | 2026-12-07 |
+| 419            | `docs/tasks-archive.md#batch-419`           | 已合并 | 2026-12-08 |
 | 376            | `docs/tasks-archive.md#batch-376`           | 已发布 | 2026-12-03 |
 | 354            | `docs/tasks-archive.md#batch-354`           | 已合并 | 2026-11-20 |
 | 1120-1202 批次 | `docs/tasks-archive.md#batch-hist-1120`     | 已发布 | 2026-12-02 |
@@ -18,7 +19,7 @@
 
 ## 一、当前批次（在制）
 
-- **无活批次**：DDD 业务收敛治理 P0–P3a 四批已全部合并（main `515fa5b7`），Issue #421 已 CLOSED。开工前先读本文件接续快照 + `docs/reports/2026-12-04-p3a-*.md`（规格 / QA / arch 三份）。
+- **活批次**：`426/423/428` 护栏小批（见下节）。#419 已合并（`9c8d4b37`）；DDD 收敛四批（`515fa5b7`）已收口。开工前先读本文件接续快照 + `docs/reports/2026-12-04-p3a-*.md`（规格 / QA / arch 三份）。
 - **批次验收基线（main `515fa5b7`，2026-12-07 QA 实测）**：`vp check` **0 error / 64 warning / 1703 files** · 全仓 `vp test --run` **510 文件（509 + 1 skipped）/ 4170 例（4164 + 6 skipped）/ 0 红** · 八守卫 rc=0 · `guard:kernel` **8 文件 / 236 行 / 19 导出** · `guard:layer-boundaries`（BASE=origin/main）= `assembly 模式 7 / 命中 12 · legacy 0→0` · 移动端红线 **0 行** · `webapp build` + `desktop:build` rc=0。
 - **开放 Issue（下一批候选，待用户定序）**：`#423` 层边界守卫同族绕过（bug）· `#426` P2.1 收尾（内核守卫边界 / `ViewObjectBase` 待搬 / `isUnsetValue` 同源化 / 对象键序判等）· `#419` tasks 写入路径空戳运行期断言（bug）· `#428` 提醒四字段「逐字段混搭」缺独立守卫用例。
 
@@ -30,17 +31,13 @@
 - **已接受｜P3a 观测 O3/O4/O5**：infra 经深路径引 domain policies（方向合法）· `guard:ddd` 不覆盖 domain→infra（由 `guard:layer-boundaries` 守）· AC11③ 字面判据过紧 —— 只记录，不返工。
 - **已接受｜不发版**：P3a 零用户可见变更，未打 tag / 未发 Release；随下一次用户发版一起走。
 
-## 419 · task-write-stamp-assert
+## 426/423/428 · guard-hardening
 
-| 任务号 | 状态   | 持有者    | 卡点 | 分支                              |
-| :----- | :----- | :-------- | :--- | :-------------------------------- |
-| 419    | 待验收 | rd-infra2 | —    | `fix/419-task-write-stamp-assert` |
+| 任务号      | 状态   | 持有者             | 卡点 | 分支                               |
+| :---------- | :----- | :----------------- | :--- | :--------------------------------- |
+| 426/423/428 | 进行中 | rd-infra2 / rd-fe2 | —    | `chore/2026-12-08-guard-hardening` |
 
-- **交付记录**：2026-12-07 用户「修」= 开工卡通过（`fix` 轻通道，卡见 `docs/419-task-write-stamp-assert/kickoff.md`）；`T861` 派 rd-infra2 → **回执 done(full)** `cce6762b` / PR #429 draft：断言在 `putWithSyncBase`（`import.meta.env?.DEV` 生效，按 `table.name === 'tasks'` 只查四字段必须为字符串；前三者 `''` 或合法 ISO）。红→绿：未加断言 **18 failed / 4 passed** ⇒ 加后 **22/22**；三态 wired（DEV=true 抛错 / DEV=false 不抛 / 非任务表不抛）；生产消除 dist grep `T861`=0、`assertTaskWriteStamps`=0（邻接 `syncedServerUpdatedAt`=27 证非假阴性）；变异 ① 只查 null ⇒ 14F ② 去表名判定 ⇒ 3F。受影响面：`persistence-local` 32 文件/247 例/0 红 · 同步关键面 6 文件/41 例/0 红 · `vp check` 0 error · 五守卫 rc=0 · 移动端 0 行。
-- **`T862` qa 复验已派（2026-12-07）**：重点查「是否存在绕过 `putWithSyncBase` 直写 tasks 表的路径」+ 攻击断言本身 + 生产消除复核 + 批末全范围门禁。
-- **环境异常（沿用 T860 事实）**：本机 `git@github.com:22` 连续被对端关闭 ⇒ push/fetch 走 HTTPS + `gh auth git-credential`；`LAYER_BOUNDARIES_BASE_REF` 用已核实的 `origin/main` 基线时须注明。
-- **原始记录**：验收 4 条：先红后绿 · 断言落唯一写入口且只对 tasks · 生产构建不含断言 · diff 只碰修复路径。
-- **背景指针**：Issue #419 · 逃逸证据 `docs/qa/2026-12-03-T814-376-verify.md`（F9）· 相关 `#376`。
+- **交付记录**：2026-12-08 用户「现在开工」= 开工卡通过（`docs/2026-12-08-guard-hardening/kickoff.md`）。`T866` rd-infra2 = `#426` G1（注释掩码抽单一份 + 复用）+ G2（模板字面量动态说明符漏拦）+ `#423` 收敛解（`/` 候选位置补全 + 夹具）。`T867` rd-fe2 = `#428` 提醒组混搭独立用例。两会话**文件面不重叠**（守卫/夹具 vs 领域用例），各走 pathspec、均不跑全仓；`T868` qa 批末复验。
 
 ## 四、接续快照（PM 重开用 · 2026-12-07 批次终态）
 
@@ -48,7 +45,9 @@
 - **本批完成度**：P0（层边界守卫 + 白名单，`d09e60be`）→ P1（运行时穿刺 27→0，`1f157199`）→ P2（kernel 独立成包，`15bf65a6`）→ P3a（判等收敛 + 5 条判定上移，`515fa5b7`）；Issue #421 CLOSED。**P3b（合并执行上移）用户已裁定不做**。
 - **P3a 关键事实（防复发）**：判等唯一实现 = `@nao-todo/kernel` 的 `valuesEqual`；`'none'` **不再**通配空值（旧缺陷会让任务名 `'none'` 与空名判等、真冲突判 applied ⇒ 丢本地修改，已修）；`remindRepeat` 的 `'none' ⇄ ''` 归一只在 infra wire 层；5 条业务判定在 `packages/domain-task/src/domain/policies/**`。D1 批「导出 17→18」是笔误，实测 **19**（≤20）。
 - **未决事项（用户回来先看三条）**：① **发版**：本批未打 tag / 未发 Release（纯内部重构、零用户可见变更）⇒ 是否补 PATCH 由用户定 ② **下一批选序**：`#423` / `#426` / `#419` / `#428` ③ `DEF-167`（64 条 warning）到期 **2026-12-31**，仍待三选一（修 / 续期 / 关闭该类规则）。
-- **舰队现状（2026-12-07）**：`rd-infra2` / `rd-fe2` / `qa2` / `arch-designer` 在线且 `idle`（常驻会话，不回收）；PM 本会话 context 仍低 ⇒ **未重置**，随时可交接。
+- **舰队现状（2026-12-08）**：`rd-infra2` / `rd-fe2` / `qa2` / `arch-designer` 已按用户指令**全部回收**（回收前均 `idle` 且终态回执已收齐）；`pm3`（本会话）在线，context 低、未重置。下一批开工前先 `ensure` 拉起（`#428`+`#426` 第一刀 → rd-infra；`#428` 用例面 → rd-fe；复验 → qa）。
+- **下一批（已定内容、待用户说开工）**：护栏小批 = `#428` 提醒组混搭独立用例 + `#426` G1（注释未剥致假红，顺带抽单一注释掩码工具）+ G2（模板字面量动态说明符漏拦）+ `#423` 收敛解（`)`/`]`/标识符 后的 `/` 纳入正则候选 + 夹具）。`#426` 其余三项（类名改名动移动端 / `ViewObjectBase` 搬迁 / 22 文件跨层依赖）**用户已定先攒着**。
+- **工作区在制（待随下一批提交，⛔ 不单开文档 PR）**：`docs/tasks-state.md` + `docs/tasks-archive.md`（本批归档与回填）。
 - **调度约束（沿用）**：全舰队共用同一 worktree ⇒ **改码与全仓重负载测试不得并行**；派单写明谁先谁后。
 
 ## 三、长期环境事实（滚动，跨批有效）
