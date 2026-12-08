@@ -2,8 +2,13 @@ import { describe, expect, it, vi } from 'vite-plus/test'
 import type { AuthService } from '../../../../domain'
 import type { AuthStore } from '../../../viewobjects'
 import { isCredentialError, isNetworkError } from '../error-classification'
-import { AuthUseCase } from '../usecase'
-import { getLastCheckInAttemptAt, resetCheckInAttempt } from '@nao-todo/shared/session-renewal'
+import { AuthUseCase, type CheckInWindowPort } from '../usecase'
+import {
+    getLastCheckInAttemptAt,
+    recordCheckInAttempt,
+    resetCheckInAttempt
+} from '@nao-todo/shared/session-renewal'
+import { beginCheckIn, endCheckIn } from '@nao-todo/shared/requester/checkin-window'
 
 /**
  * DEF-5 / AC7：checkIn 失败分流
@@ -11,6 +16,16 @@ import { getLastCheckInAttemptAt, resetCheckInAttempt } from '@nao-todo/shared/s
  *              **不得** `clearAuthData`（保留 JWT 与设备标识，可重试）；
  *              凭证类（401/403/10041）**保持**清认证。
  */
+
+/** 检入窗口端口（真实 shared 实现，保持既有断言口径） */
+const windowPort: CheckInWindowPort = { recordCheckInAttempt, beginCheckIn, endCheckIn }
+
+/** 统一构造：端口必填；`reporter` 仍为可选第 4 参 */
+const makeAuthUseCase = (
+    service: ConstructorParameters<typeof AuthUseCase>[0],
+    store: ConstructorParameters<typeof AuthUseCase>[1],
+    reporter?: ConstructorParameters<typeof AuthUseCase>[3]
+) => new AuthUseCase(service, store, windowPort, reporter)
 
 const NETWORK_ERROR = '网络错误，请检查您的网络连接'
 const TIMEOUT_ERROR = '请求超时，请稍后再试'
@@ -74,7 +89,7 @@ describe('isNetworkError - 网络类判定（与凭证类同一白名单、方�
 describe('AuthUseCase.checkIn - DEF-5 失败分流', () => {
     it('网络类失败：不得 clearAuthData（JWT/设备标识保留，允许重试）', async () => {
         const { store, clearAuthData } = createStore()
-        const useCase = new AuthUseCase(
+        const useCase = makeAuthUseCase(
             createService(async () => [null, NETWORK_ERROR]),
             store
         )
@@ -86,7 +101,7 @@ describe('AuthUseCase.checkIn - DEF-5 失败分流', () => {
     it('超时/限流失败：同样不得 clearAuthData', async () => {
         for (const message of [TIMEOUT_ERROR, RATE_LIMIT_ERROR]) {
             const { store, clearAuthData } = createStore()
-            const useCase = new AuthUseCase(
+            const useCase = makeAuthUseCase(
                 createService(async () => [null, message]),
                 store
             )
@@ -98,7 +113,7 @@ describe('AuthUseCase.checkIn - DEF-5 失败分流', () => {
     it('凭证类失败：保持清认证', async () => {
         for (const message of [SESSION_EXPIRED, SIGNIN_EXPIRED]) {
             const { store, clearAuthData } = createStore()
-            const useCase = new AuthUseCase(
+            const useCase = makeAuthUseCase(
                 createService(async () => [null, message]),
                 store
             )
@@ -116,7 +131,7 @@ describe('AuthUseCase.checkIn - DEF-5 失败分流', () => {
                 { jwt: 'jwt-refreshed', pendingDeletion: false, deletionDeadline: undefined },
                 null
             ])
-        const useCase = new AuthUseCase(createService(checkIn), store)
+        const useCase = makeAuthUseCase(createService(checkIn), store)
 
         const firstError = await useCase.checkIn('jwt-kept')
         expect(firstError).toBe(NETWORK_ERROR)
@@ -130,7 +145,7 @@ describe('AuthUseCase.checkIn - DEF-5 失败分流', () => {
 
     it('成功：设置认证态与 token，不清认证', async () => {
         const { store, clearAuthData, setUserToken } = createStore()
-        const useCase = new AuthUseCase(
+        const useCase = makeAuthUseCase(
             createService(async () => [
                 { jwt: 'jwt-ok', pendingDeletion: false, deletionDeadline: undefined },
                 null
@@ -158,7 +173,7 @@ describe('C-67：checkin 分类 = 网络白名单 + code 优先（DEF-33）', ()
         for (const [code, message] of [[10021, '参数错误']] as const) {
             const { store, clearAuthData } = createStore()
             const failure = Object.assign(new Error(message), { code, businessCode: code })
-            const useCase = new AuthUseCase(
+            const useCase = makeAuthUseCase(
                 createService(async () => [null, failure]),
                 store
             )
@@ -181,7 +196,7 @@ describe('C-67：checkin 分类 = 网络白名单 + code 优先（DEF-33）', ()
         ]
         for (const failure of networkFailures) {
             const { store, clearAuthData } = createStore()
-            const useCase = new AuthUseCase(
+            const useCase = makeAuthUseCase(
                 createService(async () => [null, failure]),
                 store
             )
@@ -223,7 +238,7 @@ describe('AuthUseCase.signIn - #260 修复①：发起时刻先于 setUserToken 
         const authService = {
             signIn: async () => [{ jwt: 'jwt-new', isPending: false, deadline: null }, null]
         } as unknown as AuthService
-        const useCase = new AuthUseCase(authService, store)
+        const useCase = makeAuthUseCase(authService, store)
 
         const err = await useCase.signIn({ email: 'a@b.c', password: 'pw' } as never)
 
@@ -238,7 +253,7 @@ describe('AuthUseCase.signIn - #260 修复①：发起时刻先于 setUserToken 
         const authService = {
             signIn: async () => [null, '账号或密码错误']
         } as unknown as AuthService
-        const useCase = new AuthUseCase(authService, store)
+        const useCase = makeAuthUseCase(authService, store)
 
         await useCase.signIn({ email: 'a@b.c', password: 'bad' } as never)
 
