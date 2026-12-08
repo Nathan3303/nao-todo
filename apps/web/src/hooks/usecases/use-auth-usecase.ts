@@ -33,6 +33,11 @@ export const useAuthUseCase = (store: AuthStore) => {
     const requester = getRequesterImpl()
     const authRepo = useCaseBinding.createAuthRepository(requester)
     const authDomain = new AuthService(authRepo)
-    const useCase = new AuthUseCase(authDomain, store, reportCheckInConflict)
+    const useCase = new AuthUseCase(
+        authDomain,
+        store,
+        useCaseBinding.createCheckInWindow(),
+        reportCheckInConflict
+    )
     return useCaseBinding.decorateAuthUseCase?.(useCase) ?? useCase
 }

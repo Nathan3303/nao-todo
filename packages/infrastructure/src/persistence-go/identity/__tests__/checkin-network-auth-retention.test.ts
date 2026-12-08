@@ -6,6 +6,8 @@ import { AuthService, AuthUseCase, USER_JWT_LOCALSTORAGE_KEY } from '@nao-todo/d
 import { useUserStore } from '@nao-todo/presentation-identity'
 import type { Requester } from '@nao-todo/shared'
 import { useAuthRepository } from '../auth-repo-impl/impl'
+import { recordCheckInAttempt } from '@nao-todo/shared/session-renewal'
+import { beginCheckIn, endCheckIn } from '@nao-todo/shared/requester/checkin-window'
 
 /**
  * DEF-5 / AC7 回归线 —— checkin **网络类**失败不得清认证
@@ -21,6 +23,14 @@ import { useAuthRepository } from '../auth-repo-impl/impl'
  * 真实 `useUserStore`（pinia，落 jsdom localStorage），仅把 `Requester` 换成契约替身。
  * 网络类/凭证类响应体与 `packages/shared/requester/axios.ts` 的归一化产物逐字段一致。
  */
+
+/** 检入窗口端口（真实 shared 实现） */
+const windowPort = { recordCheckInAttempt, beginCheckIn, endCheckIn }
+/** 统一构造：端口必填 */
+const makeAuthUseCase = (
+    service: ConstructorParameters<typeof AuthUseCase>[0],
+    store: ConstructorParameters<typeof AuthUseCase>[1]
+) => new AuthUseCase(service, store, windowPort)
 
 const DEVICE_ID_KEY = 'nao.deviceId'
 
@@ -54,7 +64,7 @@ const requesterWith = (put: () => Promise<unknown>): Requester =>
     }) as unknown as Requester
 
 const buildUseCase = (put: () => Promise<unknown>) =>
-    new AuthUseCase(new AuthService(useAuthRepository(requesterWith(put))), useUserStore())
+    makeAuthUseCase(new AuthService(useAuthRepository(requesterWith(put))), useUserStore())
 
 describe('DEF-5 / AC7：checkin 网络类失败 ⇒ 保留认证（凭证类仍清）', () => {
     beforeEach(() => {
@@ -67,7 +77,7 @@ describe('DEF-5 / AC7：checkin 网络类失败 ⇒ 保留认证（凭证类仍�
         localStorage.setItem(DEVICE_ID_KEY, 'dev-1')
         const store = useUserStore()
         const clearSpy = vi.spyOn(store, 'clearAuthData')
-        const useCase = new AuthUseCase(
+        const useCase = makeAuthUseCase(
             new AuthService(useAuthRepository(requesterWith(async () => NETWORK_FAILURE))),
             store
         )
@@ -105,7 +115,7 @@ describe('DEF-5 / AC7：checkin 网络类失败 ⇒ 保留认证（凭证类仍�
         localStorage.setItem(DEVICE_ID_KEY, 'dev-1')
         const store = useUserStore()
         const clearSpy = vi.spyOn(store, 'clearAuthData')
-        const useCase = new AuthUseCase(
+        const useCase = makeAuthUseCase(
             new AuthService(useAuthRepository(requesterWith(async () => CREDENTIAL_FAILURE))),
             store
         )
@@ -120,7 +130,7 @@ describe('DEF-5 / AC7：checkin 网络类失败 ⇒ 保留认证（凭证类仍�
 
     it('成功 ⇒ 落新 token 且认证置位（契约不变）', async () => {
         const store = useUserStore()
-        const useCase = new AuthUseCase(
+        const useCase = makeAuthUseCase(
             new AuthService(useAuthRepository(requesterWith(async () => SUCCESS))),
             store
         )

@@ -1,4 +1,4 @@
-import { Entity } from '@nao-todo/shared/entity'
+import { Entity } from '@nao-todo/domain-base'
 
 // TaskCheckItemEntity 待办任务检查事项实体
 export class TaskCheckItemEntity extends Entity {

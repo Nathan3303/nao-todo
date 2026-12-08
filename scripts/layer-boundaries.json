@@ -34,6 +34,31 @@
             }
         ]
     },
+    "domainSharedDeep": {
+        "_comment": "domain→shared 深路径白名单（#426 条目 6）。扫 packages/domain-*/src（排除 __tests__），只允许登记过的 (file, specifier) 对：新增即红 / 失效即红 / 同一项重复登记即红 / 相对 base 只减不增。这 5 条是共同下界（下沉成环），故留 shared。",
+        "entries": [
+            {
+                "file": "packages/domain-pomodoro/src/domain/services/pomodoro.ts",
+                "specifier": "@nao-todo/shared/valueobjects/query-options"
+            },
+            {
+                "file": "packages/domain-task/src/application/usecases/task.ts",
+                "specifier": "@nao-todo/shared/valueobjects/query-options"
+            },
+            {
+                "file": "packages/domain-task/src/domain/services/task.ts",
+                "specifier": "@nao-todo/shared/valueobjects/query-options"
+            },
+            {
+                "file": "packages/domain-identity/src/application/usecases/auth-service/error-classification.ts",
+                "specifier": "@nao-todo/shared/utils/unwrap-go-error"
+            },
+            {
+                "file": "packages/domain-identity/src/application/usecases/auth-service/error-classification.ts",
+                "specifier": "@nao-todo/shared/requester/credential-codes"
+            }
+        ]
+    },
     "legacy": {
         "_comment": "存量穿刺（只减不增）。runtime 计入过程指标（27 → 0）；type 仅登记、不判红（但必须存在命中且 modules 双向相等）。失效条目（引用已消失 / kind 已变 / modules 不符）必须删除或更新，否则红。",
         "baseline": {

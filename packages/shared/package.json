@@ -15,11 +15,11 @@
         "requester/**/*",
         "types/**/*",
         "utils/**/*",
-        "valueobjects/**/*",
-        "entity"
+        "valueobjects/**/*"
     ],
     "dependencies": {
-        "@nao-todo/kernel": "workspace:*"
+        "@nao-todo/kernel": "workspace:*",
+        "dayjs": "^1.11.0"
     },
     "peerDependencies": {
         "vue": "^3.5.0"

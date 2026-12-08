@@ -9,10 +9,8 @@
  * 覆盖 / 排除：
  *  1. 扫描 `apps/` 与 `packages/` 全量；跳过 `node_modules` 与构建产物（`dist` / `out` / `build` /
  *     `coverage` / `release` / `release-unpacked` 等）。
- *  2. **移动端红线**：`apps/mobile` 与 `packages/presentation-react` 为移动端专属面，本守卫
- *     **既不检查也不移动**（用户要求「有散落也不搬」；现状这两处测试均已位于 `__tests__/`）。
- *  3. 判据：测试文件路径必须含 `__tests__` 路径段，否则记为违规（打印文件清单 + 退出码 1）。
- *  4. 扫描根不存在或扫到 0 个测试文件 ⇒ 显式失败（防守卫空转）。
+ *  2. 判据：测试文件路径必须含 `__tests__` 路径段，否则记为违规（打印文件清单 + 退出码 1）。
+ *  3. 扫描根不存在或扫到 0 个测试文件 ⇒ 显式失败（防守卫空转）。
  *
  * 用途：CI / 提交前手动跑 `pnpm guard:test-location`。
  */
@@ -33,16 +31,10 @@ const IGNORE_DIRS = new Set([
     '.vite-hooks'
 ])
 const TEST_EXTS = ['.test.ts', '.spec.ts', '.test.tsx', '.spec.tsx']
-/** 移动端红线（用户要求）：这两处为移动端专属面，守卫不检查、不移动 */
-const MOBILE_EXEMPT = ['apps/mobile', 'packages/presentation-react']
-const isExempt = (p) => MOBILE_EXEMPT.some((root) => p === root || p.startsWith(root + sep))
-
 /** 违规文件清单（散落在 `__tests__/` 之外的测试文件） */
 const offenders = []
-/** 发现的测试文件总数（含移动端白名单，防止空转） */
+/** 发现的测试文件总数（防空转） */
 let found = 0
-/** 实际受检的测试文件数（不含移动端白名单） */
-let checked = 0
 
 const walk = (dir) => {
     for (const entry of readdirSync(dir)) {
@@ -54,8 +46,6 @@ const walk = (dir) => {
         }
         if (!TEST_EXTS.some((ext) => entry.endsWith(ext))) continue
         found += 1
-        if (isExempt(p)) continue
-        checked += 1
         if (!p.split(sep).includes('__tests__')) offenders.push(p)
     }
 }
@@ -75,6 +65,5 @@ if (offenders.length > 0) {
     process.exit(1)
 }
 console.log(
-    `[guard:test-location] OK - apps/ 与 packages/ 共 ${checked} 个受检测试文件均位于 __tests__/ 目录内` +
-        `（另有 ${found - checked} 个移动端白名单文件未检查）`
+    `[guard:test-location] OK - apps/ 与 packages/ 共 ${found} 个受检测试文件均位于 __tests__/ 目录内`
 )

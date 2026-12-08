@@ -11,8 +11,6 @@ import {
     isRetryableCheckInConflict,
     CHECK_IN_CONFLICT_CODE
 } from './error-classification'
-import { recordCheckInAttempt } from '@nao-todo/shared/session-renewal'
-import { beginCheckIn, endCheckIn } from '@nao-todo/shared/requester/checkin-window'
 
 /**
  * 检入冲突（`10022`）重试前的去抖窗口（T558 / Issue #260 残余）
@@ -20,6 +18,18 @@ import { beginCheckIn, endCheckIn } from '@nao-todo/shared/requester/checkin-win
  *              先等一个 ≥300ms 窗口再重读 token，避免拿旧 token 白重试。
  */
 const CHECK_IN_CONFLICT_RETRY_DELAY_MS = 300
+
+/**
+ * 检入窗口端口（端运行态能力）
+ * @description 记录检入发起时刻 / 在途窗口开始与结束。实现留在 shared（模块级单例状态），
+ *              由 web / desktop 的 `hooks/usecases/binding` 注入；领域层只依赖端口。
+ *              ⛔ 不提供 no-op 默认值：漏注入会在构造期报错，避免静默丢窗口。
+ */
+export interface CheckInWindowPort {
+    recordCheckInAttempt(): void
+    beginCheckIn(): void
+    endCheckIn(): void
+}
 
 /** 检入冲突处置阶段（结构化日志 / 可观测导出用） */
 export type CheckInConflictPhase = 'abandon-retry' | 'retry-succeeded' | 'retry-conflict'
@@ -64,6 +74,8 @@ export class AuthUseCase {
     constructor(
         private authService: AuthService,
         private authStore: AuthStore,
+        /** 检入窗口端口（**必填**：漏注入即构造失败，避免静默丢窗口） */
+        private readonly checkInWindow: CheckInWindowPort,
         /** 冲突事件上报器（可选端口：端侧可把同一事件写入 `__NAO_ERROR_LOG__`） */
         private readonly reportConflict?: CheckInConflictReporter
     ) {}
@@ -84,7 +96,7 @@ export class AuthUseCase {
         // store watch 的微任务先于本用例续体执行，晚于 setUserToken 才记录 ⇒ 桌面续期调度器
         // `start()` 的同步段读到 null ⇒ 立即用旧 token 补发 checkin ⇒ 服务端轮换 ⇒
         // 在途 pull/Epoch/导航请求拿 10041 ⇒ 被登出 ⇒ 「登录成功但卡在登录页」。
-        recordCheckInAttempt()
+        this.checkInWindow.recordCheckInAttempt()
         const sessionViewObject = sessionValueObject2ViewObject(authSession)
         this.authStore.setIsAuthenticated(true)
         this.authStore.setUserToken(sessionViewObject.token)
@@ -122,11 +134,11 @@ export class AuthUseCase {
         const inFlight = this.checkInInFlight.get(token)
         if (inFlight) return inFlight
         // T558 R1：检入在途窗口 —— 期间其它请求的 10041 由检入结果裁决（不抢跑清凭证）
-        beginCheckIn()
+        this.checkInWindow.beginCheckIn()
         const promise = this.runCheckIn(token).finally(() => {
             // 同 token 在清空前不可能有新条目写入（新调用会 join 本 promise）⇒ 直接删安全
             this.checkInInFlight.delete(token)
-            endCheckIn()
+            this.checkInWindow.endCheckIn()
         })
         this.checkInInFlight.set(token, promise)
         return promise

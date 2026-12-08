@@ -1,5 +1,5 @@
 import type { Go } from '@nao-todo/kernel'
-import { Entity } from '@nao-todo/shared/entity'
+import { Entity } from '@nao-todo/domain-base'
 
 /**
  * 用户配置实体

@@ -395,11 +395,15 @@ describe('F3：kernel 依赖按**解析后路径**判定（相对路径也逃不
     })
 })
 
-describe('行数口径 = `wc -l`（只数换行符）', () => {
-    it('countLines 按换行符计数（与 `wc -l` 一致）', () => {
+describe('行数口径 = 逻辑行数（换行数 + 末行无换行时补 1）', () => {
+    it('尾换行 / 无尾换行 / 空串（改前 2/1/0 → 改后 2/2/0）', () => {
         expect(countLines('a\r\nb\r\n')).toBe(2)
-        expect(countLines('a\r\nb')).toBe(1)
+        expect(countLines('a\r\nb')).toBe(2)
         expect(countLines('')).toBe(0)
+    })
+
+    it('单行无换行文件 ⇒ 1 行（不是 0，杜绝静默少计）', () => {
+        expect(countLines('export type A = string')).toBe(1)
     })
 })
 

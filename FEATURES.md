@@ -2,7 +2,7 @@
 
 > **对应版本**：`v1.21.0` · `main` = `dcb6dc33`（2026-11-23）
 > **用途**：给验收/对外介绍用的「当前版本到底能做什么」事实清单。**只写已在代码里存在的能力**；拿不准的进 §19。
-> **口径**：`✅ 可用` · `⚠️ 有条件可用（写清前提）` · `🚧 占位/未实现` · `❌ 当前版本不支持`。平台标记：**[Web]** 浏览器版 · **[桌面]** Electron 版 · **[移动]** `apps/mobile`（Lynx 工程，**不在发布流水线内**，属改动红线）。
+> **口径**：`✅ 可用` · `⚠️ 有条件可用（写清前提）` · `🚧 占位/未实现` · `❌ 当前版本不支持`。平台标记：**[Web]** 浏览器版 · **[桌面]** Electron 版。（**移动端已于 2026-12-08 整体下线**，Issue #434；`apps/mobile` 与 `packages/presentation-react` 已删除，本文档残留 `[移动]` 标记属历史记录。）
 > **证据口径**：来源 `apps/web/src/views|components`、`packages/*` 实现、`docs/prds/`、`docs/adr/`、缺陷池 `docs/reports/defect-pool.md`。本轮重盘依据 `docs/reports/2026-11-23-features-reaudit.md`（arch 只读审计，2026-11-23）。
 > **计数类数字不写死**：门禁/用例/文件数一律以命令自证（见 §17 与 `AGENTS.md`）。
 
@@ -12,7 +12,7 @@
 
 - **Web 客户端** `[Web]`：Vue 3 SPA，路由 `/tasks`、`/calendar`、`/pomodoro`、`/search`，认证 `/auth/signin|signup|checkin`。数据**本地优先**（IndexedDB），业务写本地后回传。
 - **桌面客户端** `[桌面]`：Electron 封装同一套 Web 界面；产物 Windows NSIS `.exe`、macOS `arm64 .dmg/.zip`、Linux `.deb` + `.AppImage`。**支持托盘常驻（§13）与应用内更新（§14）**。
-- **移动端** `[移动]`：`apps/mobile`（Lynx + ReactLynx）能构建、可扫码预览，**不进 CI / 发版流水线**，版本 `0.0.1`；能力为 Web 子集（§16）。
+- **移动端** `[移动]`：**已于 2026-12-08 下线**（Issue #434）；§16 保留为归档盘点。
 - **服务端**：跨仓 `nao-todo-server`（Go）：API、同步、鉴权、限流；docker-compose（MySQL 8.4 + Redis + app）。
 
 ## 2. 任务管理 `[Web][桌面]`
@@ -199,7 +199,7 @@
 - ✅ **快捷键帮助**：`?` 打开，按分组列出**当前实际可用**的快捷键（同样由注册表派生，含日历与日视图缩放）。
 - ✅ **Esc 关闭弹窗**：由对话框组件自身的 `onEscape` 与局部处理器实现（全局无 `Esc` 命令）。
 
-## 16. 移动端（`apps/mobile`，只读盘点）
+## 16. 移动端（`apps/mobile`，**已下线 2026-12-08 · Issue #434**，以下为归档盘点）
 
 - ✅ 已有：登录 / 注册；任务列表（排序、筛选、隐藏已完成、刷新、新建）；任务详情（描述、检查项、子任务 + 进度、评论、删除/恢复）；新建任务；项目管理（含已删除分区）；标签管理；设置（语言、退出登录）；侧栏。
 - ⚠️ 与 Web 差距：**无日历、无番茄钟、无搜索页、无提醒引擎、无导出、无离线只读体系**；列表 `limit 20`；内建清单过滤为内存偏好。
@@ -211,7 +211,7 @@
 - ⚠️ **macOS 签名**：ad-hoc（`identity: "-"`、`hardenedRuntime: false`、**无公证**）⇒ 首次打开需在「系统设置 → 隐私与安全性」放行或 `xattr -dr com.apple.quarantine`；**仅 arm64，无 Intel 产物**（`DEF-76`）。
 - ✅ **发版流程**：SemVer（root / `apps/web` / `apps/desktop` 同步 bump）→ 发版 PR → squash 合并 → 注解 tag → Release（正文 = `docs/releases/vX.Y.Z.md`）；**发版检查项**：tag = `package.json` = `latest*.yml` 三者一致。
 - ✅ **CI 门禁**：`check`（格式 + lint + 类型 + 守卫）与 `test`（全仓测试），PR 另跑 Vercel 预览；分支保护 required 仅 `check`。
-- ✅ **质量守卫（六条）**：领域隔离 `guard:ddd` · 导入面可解析 `guard:barrel-imports` · 移动端红线 `guard:mobile-imports` · 测试文件位置 `guard:test-location` · 门禁路径存在性 `guard:gate-pathspec` · **对比度 `guard:contrast`**（`scripts/contrast-audit.mjs`，CI 由 `packages/shared/__tests__/contrast-audit.test.ts` 复用同一阈值表执行）。
+- ✅ **质量守卫（11 条脚本）**：CI `check` 实跑 6 条 —— 领域隔离 `guard:ddd` · 导入面可解析 `guard:barrel-imports` · 内核约束 `guard:kernel` · 层边界与白名单 `guard:layer-boundaries`（含 `domainSharedDeep`）· 测试文件位置 `guard:test-location` · 门禁路径存在性 `guard:gate-pathspec`；另有 `guard:contrast`（`scripts/contrast-audit.mjs`，CI 由 `packages/shared/__tests__/contrast-audit.test.ts` 复用同一阈值表）· `guard:audit` · `guard:commit-scope` · `guard:dist-comments` · `guard:release-versions`。原 `guard:mobile-imports` 随移动端下线于 2026-12-08 退场（#434）。
 - ✅ **设计基座**：`DESIGN.md` 只放组件库主题表达不了的约束；视觉值一律取 `nue-ui` + `nue-ui-theme-shadlike`，取用阶梯见 `DESIGN.md` §1.4；对比度阈值由脚本实测，不手写数字。
 
 ## 18. 已知限制（当前版本明确不支持）
@@ -228,8 +228,8 @@
 - ⚠️ **身份域离线不可写**（昵称/头像/密码/设备管理需联网）；业务数据读写不受影响。
 - ⚠️ **提醒只看本机已同步数据**：未同步到本设备的任务不会提醒。
 - ⚠️ **搜索**：一次性封顶 5000；无时间筛选、无用户可选排序、无加载更多。
-- ⚠️ **快捷键范围**：只在桌面 / Web 生效（移动端无快捷键体系）。
-- ⚠️ **移动端**：功能子集、不在发布流水线、版本 `0.0.1`。
+- ⚠️ **快捷键范围**：只在桌面 / Web 生效。
+- ⚠️ **移动端**：已于 2026-12-08 下线（#434）。
 
 ## 19. 待确认 / 待修
 

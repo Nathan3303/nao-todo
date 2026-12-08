@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { AuthService } from '../../../../domain'
 import type { AuthStore } from '../../../viewobjects'
 import { isCredentialError, isRetryableCheckInConflict } from '../error-classification'
-import { AuthUseCase } from '../usecase'
+import { recordCheckInAttempt } from '@nao-todo/shared/session-renewal'
+import { beginCheckIn, endCheckIn } from '@nao-todo/shared/requester/checkin-window'
+import { AuthUseCase, type CheckInWindowPort } from '../usecase'
 
 /**
  * T558 / Issue #260 残余：检入单飞 + `10022`（冲突-可重试）降级
@@ -15,6 +17,16 @@ import { AuthUseCase } from '../usecase'
  *              降级只发生在**使用点**（先判 `isRetryableCheckInConflict`）。
  * @see docs/reports/T557-auth-residual-blockers.md（P0-1 / P0-2 / §七 裁定）
  */
+
+/** 检入窗口端口（真实 shared 实现，保持既有断言口径） */
+const windowPort: CheckInWindowPort = { recordCheckInAttempt, beginCheckIn, endCheckIn }
+
+/** 统一构造：端口必填；`reporter` 仍为可选第 4 参 */
+const makeAuthUseCase = (
+    service: ConstructorParameters<typeof AuthUseCase>[0],
+    store: ConstructorParameters<typeof AuthUseCase>[1],
+    reporter?: ConstructorParameters<typeof AuthUseCase>[3]
+) => new AuthUseCase(service, store, windowPort, reporter)
 
 const CONFLICT_CODE = 10022
 
@@ -84,7 +96,7 @@ describe('AuthUseCase.checkIn - 检入单飞（同一 token 合并为一个在�
             return [session('jwt-new'), null] as [unknown, unknown]
         })
         const { store, clearAuthData, setIsAuthenticated, setUserToken } = createStore('jwt-a')
-        const useCase = new AuthUseCase(createService(checkIn), store)
+        const useCase = makeAuthUseCase(createService(checkIn), store)
 
         const results = await Promise.all([
             useCase.checkIn('jwt-a'),
@@ -111,7 +123,7 @@ describe('AuthUseCase.checkIn - 检入单飞（同一 token 合并为一个在�
             .mockResolvedValueOnce([null, networkError])
             .mockResolvedValueOnce([session('jwt-ok'), null])
         const { store, clearAuthData } = createStore('jwt-a')
-        const useCase = new AuthUseCase(createService(checkIn), store)
+        const useCase = makeAuthUseCase(createService(checkIn), store)
 
         const [first, second] = await Promise.all([
             useCase.checkIn('jwt-a'),
@@ -134,7 +146,7 @@ describe('AuthUseCase.checkIn - 检入单飞（同一 token 合并为一个在�
             return [session('jwt-x'), null] as [unknown, unknown]
         })
         const { store } = createStore('jwt-a')
-        const useCase = new AuthUseCase(createService(checkIn), store)
+        const useCase = makeAuthUseCase(createService(checkIn), store)
 
         await Promise.all([useCase.checkIn('jwt-a'), useCase.checkIn('jwt-b')])
         expect(checkIn).toHaveBeenCalledTimes(2)
@@ -151,7 +163,7 @@ describe('AuthUseCase.checkIn - 10022 冲突-可重试（降级，不清认证�
             .mockResolvedValueOnce([null, conflict()])
             .mockResolvedValueOnce([session('jwt-rotated'), null])
         const { store, clearAuthData, setIsAuthenticated, setUserToken } = createStore('jwt-a')
-        const useCase = new AuthUseCase(createService(checkIn), store)
+        const useCase = makeAuthUseCase(createService(checkIn), store)
 
         const startedAt = Date.now()
         const err = await useCase.checkIn('jwt-a')
@@ -173,7 +185,7 @@ describe('AuthUseCase.checkIn - 10022 冲突-可重试（降级，不清认证�
             handle.setToken('jwt-winner')
             return [null, conflict()] as [unknown, unknown]
         })
-        const useCase = new AuthUseCase(createService(checkIn), handle.store)
+        const useCase = makeAuthUseCase(createService(checkIn), handle.store)
 
         const err = await useCase.checkIn('jwt-a')
 
@@ -187,7 +199,7 @@ describe('AuthUseCase.checkIn - 10022 冲突-可重试（降级，不清认证�
         const handle = createStore('jwt-a')
         delete (handle.store as { getUserToken?: unknown }).getUserToken
         const checkIn = vi.fn(async () => [null, conflict()] as [unknown, unknown])
-        const useCase = new AuthUseCase(createService(checkIn), handle.store)
+        const useCase = makeAuthUseCase(createService(checkIn), handle.store)
 
         const err = await useCase.checkIn('jwt-a')
 
@@ -201,7 +213,7 @@ describe('AuthUseCase.checkIn - 10022 冲突-可重试（降级，不清认证�
         const secret = 'jwt-super-secret-token'
         const checkIn = vi.fn(async () => [null, conflict()] as [unknown, unknown])
         const { store, clearAuthData, setIsAuthenticated, setUserToken } = createStore(secret)
-        const useCase = new AuthUseCase(createService(checkIn), store)
+        const useCase = makeAuthUseCase(createService(checkIn), store)
 
         const results = await Promise.all([
             useCase.checkIn(secret),
@@ -225,7 +237,7 @@ describe('AuthUseCase.checkIn - 10022 冲突-可重试（降级，不清认证�
     it('10021（参数错误）仍按凭证类清认证（仅 10022 被降级）', async () => {
         const failure = Object.assign(new Error('参数错误'), { code: 10021, businessCode: 10021 })
         const { store, clearAuthData } = createStore('jwt-stale')
-        const useCase = new AuthUseCase(
+        const useCase = makeAuthUseCase(
             createService(async () => [null, failure]),
             store
         )
@@ -239,7 +251,7 @@ describe('AuthUseCase.checkIn - 10022 冲突-可重试（降级，不清认证�
     it('空 token + 10022 ⇒ 不适用降级（不可能「被并发换掉」）⇒ 仍按旧口径清认证', async () => {
         const { store, clearAuthData } = createStore('')
         const checkIn = vi.fn(async () => [null, conflict()] as [unknown, unknown])
-        const useCase = new AuthUseCase(createService(checkIn), store)
+        const useCase = makeAuthUseCase(createService(checkIn), store)
 
         const err = await useCase.checkIn('')
 
@@ -271,7 +283,7 @@ describe('AuthUseCase.checkIn - 10022 冲突-可重试（降级，不清认证�
             getUserToken: () => current
         } as unknown as AuthStore
         const checkIn = vi.fn(async () => [null, conflict()] as [unknown, unknown])
-        const useCase = new AuthUseCase(createService(checkIn), store)
+        const useCase = makeAuthUseCase(createService(checkIn), store)
 
         const err = await useCase.checkIn(secret)
 
@@ -290,7 +302,7 @@ describe('AuthUseCase.checkIn - 10022 冲突-可重试（降级，不清认证�
         const events: Array<Record<string, unknown>> = []
         const checkIn = vi.fn(async () => [null, conflict()] as [unknown, unknown])
         const { store } = createStore(secret)
-        const useCase = new AuthUseCase(createService(checkIn), store, (event) => {
+        const useCase = makeAuthUseCase(createService(checkIn), store, (event) => {
             events.push(event as unknown as Record<string, unknown>)
         })
 

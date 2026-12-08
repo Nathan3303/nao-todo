@@ -1089,3 +1089,67 @@ describe('#432 D1：含插值的动态说明符 fail-closed', () => {
         expect(result.violations.join('\n')).toContain('fail-closed')
     })
 })
+
+describe('#426 条目6：domainSharedDeep 白名单（新增/失效/重复/base 只减不增）', () => {
+    const DEEP_FILE = 'packages/domain-x/src/service.ts'
+    const QUERY = '@nao-todo/shared/valueobjects/query-options'
+    const UNWRAP = '@nao-todo/shared/utils/unwrap-go-error'
+    const withDeep = (entries: { file: string; specifier: string }[]) => ({
+        ...BASE_CONFIG,
+        domainSharedDeep: { entries }
+    })
+    const entry = (specifier: string) => ({ file: DEEP_FILE, specifier })
+    const deepSource = (specifiers: string[]) =>
+        [
+            ...specifiers.map((specifier) => `import { value } from '${specifier}'`),
+            'export const ok = value',
+            ''
+        ].join('\n')
+    const makeDeepRoot = (entries: { file: string; specifier: string }[], specifiers: string[]) =>
+        makeRoot({
+            config: withDeep(entries),
+            files: {
+                ...BASE_FILES,
+                [DEEP_FILE]: deepSource(specifiers)
+            }
+        })
+
+    it('命中与登记一致 ⇒ 绿；base 段缺失（首建）⇒ 仅 note', () => {
+        const root = makeDeepRoot([entry(QUERY)], [QUERY])
+        const result = run(root, { status: 'ok', config: BASE_CONFIG })
+        expect(result.violations).toEqual([])
+        expect(result.notes.join('\n')).toContain('domainSharedDeep')
+    })
+
+    it('新增一条未登记 ⇒ 红（新增即红）', () => {
+        const root = makeDeepRoot([], [QUERY])
+        const result = run(root, { status: 'ok', config: withDeep([]) })
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('domain→shared 深路径未登记（新增即红）')
+        expect(result.violations.join('\n')).toContain(DEEP_FILE)
+    })
+
+    it('登记项已无引用 ⇒ 红（失效即红）', () => {
+        const root = makeDeepRoot([entry(QUERY)], [UNWRAP])
+        const result = run(root, { status: 'ok', config: withDeep([entry(QUERY)]) })
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('domainSharedDeep 条目失效')
+    })
+
+    it('同一 (file, specifier) 登记两次 ⇒ 红（增条即红）', () => {
+        const root = makeDeepRoot([entry(QUERY), entry(QUERY)], [QUERY])
+        const result = run(root, { status: 'ok', config: withDeep([entry(QUERY)]) })
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('domainSharedDeep 重复登记')
+    })
+
+    it('相对 base 增加条目 ⇒ 红（只减不增）', () => {
+        const root = makeDeepRoot([entry(QUERY), entry(UNWRAP)], [QUERY, UNWRAP])
+        const result = run(root, {
+            status: 'ok',
+            config: withDeep([entry(QUERY)])
+        })
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('domainSharedDeep 条目增加（只许减）')
+    })
+})

@@ -1,5 +1,5 @@
 import type { NullableDateString, NullableString } from '@nao-todo/kernel'
-import type { ViewObjectBase } from '@nao-todo/shared/types'
+import type { ViewObjectBase } from '@nao-todo/domain-base'
 
 // 项目视图对象
 export type ProjectViewObject = ViewObjectBase & {

@@ -45,7 +45,7 @@ const SKIP_DIRS = new Set([
     '.pi'
 ])
 /** 移动端红线目录：不参与本仓源码扫描（也不应消费这两个内部工具） */
-const SKIP_PATHS = ['apps/mobile', 'packages/presentation-react']
+const SKIP_PATHS: string[] = []
 const SOURCE_EXT = ['.ts', '.vue']
 
 const isSkippedPath = (path: string): boolean =>

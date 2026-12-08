@@ -44,9 +44,11 @@
  * 五、额外面（不走白名单，零容忍）
  *  - `packages/presentation` / `packages/presentation-identity`：禁引 `@nao-todo/infrastructure`（类型与值都算）；
  *  - `packages/domain-*`：禁引 `@nao-todo/infrastructure` / `@nao-todo/presentation`（含子路径，类型与值都算 · AC5）；
- *  - ⛔ `packages/presentation-react` 与 `apps/mobile` **不在本守卫面**（移动端红线：其
- *    `@nao-todo/infrastructure/src/*` 深路径为既有决策，由 `guard:mobile-imports` 单独守护，
- *    改动需用户授权）。
+ *
+ * 七、domain→shared 深路径白名单（`domainSharedDeep` · #426 条目 6）
+ *  - 扫 `packages/domain-*` 下 `src/`（排除 `__tests__`）的 `@nao-todo/shared/` 深路径；
+ *    只允许 `scripts/layer-boundaries.json.domainSharedDeep.entries` 登记的 `(file, specifier)` 对
+ *    —— 新增即红 / 失效即红 / 同一项重复登记即红 / 相对 base 只减不增（基线首建例外）。
  *
  * 六、行号口径：一律取**说明符所在行**（`from` 那行）；`.vue` 按 `<script>` 块偏移换成文件真实行号。
  *
@@ -77,9 +79,6 @@ export const ZERO_TOLERANCE_ROOTS = ['packages/presentation', 'packages/presenta
 /** 领域层前缀 + 其禁用说明符（类型与值都算 · AC5） */
 export const DOMAIN_PREFIX = 'packages/domain-'
 export const DOMAIN_FORBIDDEN = ['@nao-todo/infrastructure', '@nao-todo/presentation']
-/** 移动端红线面（⛔ 本守卫不覆盖，见头注释第五节） */
-export const MOBILE_REDLINE_ROOTS = ['packages/presentation-react', 'apps/mobile']
-
 export const SOURCE_EXTS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.vue']
 const IGNORE_DIRS = new Set([
     'node_modules',
@@ -578,6 +577,66 @@ export const runLayerBoundaries = (options = {}) => {
             }
         }
     }
+
+    // —— 校验 7：domain→shared 深路径白名单（domainSharedDeep · #426 条目 6） ——
+    const deepEntries = config?.domainSharedDeep?.entries ?? []
+    const deepKey = (entry) => `${entry.file}::${entry.specifier}`
+    const declaredDeep = new Set()
+    for (const entry of deepEntries) {
+        const key = deepKey(entry)
+        if (declaredDeep.has(key)) {
+            violations.push(
+                `domainSharedDeep 重复登记：${key}（同一 (file, specifier) 只能出现一次）`
+            )
+        }
+        declaredDeep.add(key)
+    }
+    const actualDeep = new Set()
+    for (const rel of domainRoots) {
+        for (const file of walkSources(root, rel)) {
+            const usages = collectUsagesOrReport(
+                readFileSync(join(root, file), 'utf8'),
+                file,
+                violations
+            )
+            if (!usages) continue
+            for (const usage of usages) {
+                if (!usage.specifier.startsWith('@nao-todo/shared/')) continue
+                const key = `${file}::${usage.specifier}`
+                actualDeep.add(key)
+                if (!declaredDeep.has(key)) {
+                    violations.push(
+                        `domain→shared 深路径未登记（新增即红）：${file}:${usage.line} → ` +
+                            `'${usage.specifier}'`
+                    )
+                }
+            }
+        }
+    }
+    for (const key of declaredDeep) {
+        if (!actualDeep.has(key)) {
+            violations.push(`domainSharedDeep 条目失效（已无引用，须删除）：${key}`)
+        }
+    }
+    if (base.status === 'ok') {
+        const baseDeep = base.config?.domainSharedDeep?.entries
+        if (Array.isArray(baseDeep)) {
+            const baseKeys = new Set(baseDeep.map(deepKey))
+            const added = [...declaredDeep].filter((key) => !baseKeys.has(key))
+            if (added.length > 0) {
+                violations.push(
+                    `domainSharedDeep 条目增加（只许减）：相对 ${baseRef} 新增 [${added.join(', ')}]`
+                )
+            }
+        } else {
+            notes.push(
+                `${baseRef} 无 domainSharedDeep（基线首建）⇒ 允许建立 ${declaredDeep.size} 条`
+            )
+        }
+    }
+    notes.push(
+        `domainSharedDeep：${actualDeep.size} 条命中 / ${declaredDeep.size} 条登记`
+    )
 
     return {
         ok: violations.length === 0,

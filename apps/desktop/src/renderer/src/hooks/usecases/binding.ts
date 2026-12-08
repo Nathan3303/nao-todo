@@ -14,6 +14,7 @@ import { cryptoService } from '@nao-todo/infrastructure/src/persistence-local/cr
 import { deletionService } from '@nao-todo/infrastructure/src/persistence-local/deletion/deletion-service'
 import { initSnowflakeEpoch } from '@nao-todo/infrastructure/src/persistence-sync/epoch'
 import { recordCheckInAttempt } from '@nao-todo/shared/session-renewal'
+import { beginCheckIn, endCheckIn } from '@nao-todo/shared/requester/checkin-window'
 import { markTokenRotated, resetTokenRotation } from '@nao-todo/shared/requester/auth-rotation'
 import {
     localSession,
@@ -60,6 +61,7 @@ export const useCaseBinding: UseCaseBinding = {
     createUserRepository: (requester) => newUserRepository(requester),
     createUserConfigRepository: (requester) => newUserConfigRepository(requester),
     createBuiltInProjectRepository: () => useBuiltInProjectRepository(),
+    createCheckInWindow: () => ({ recordCheckInAttempt, beginCheckIn, endCheckIn }),
 
     /**
      * 归档态只读守卫（P3 任务域 + P3b 项目域 / ADR `2026-09-24-project-archive.md` §15.3 / §7.2）

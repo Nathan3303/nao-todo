@@ -2,7 +2,8 @@
  * DDD 红线守卫（领域隔离）
  * @description 校验 packages/domain-* 下源码满足：
  *  1. 不通过 '@nao-todo/shared' 根桶导入（根桶再导出 requester/axios 等传输实现）——
- *     领域/应用层只能引用纯子路径（types/constants/valueobjects/entity 等）；
+ *     本守卫只裁决根桶 / 展示组件 / 传输命名；domain→shared **深路径**由
+ *     `guard:layer-boundaries` 的 `domainSharedDeep` 段裁决（#426 条目 6）；
  *  2. 不引入 '@nao-todo/shared/components'（展示层组件，领域纯度红线）；
  *  3. 不残留 'ResponseDataPagination'（传输信封命名）—— 一律使用中立 Pagination。
  * 用途：CI / 提交前手动跑 `pnpm guard:ddd`。

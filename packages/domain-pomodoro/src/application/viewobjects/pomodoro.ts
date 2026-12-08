@@ -1,5 +1,5 @@
 import type { NullableString } from '@nao-todo/kernel'
-import type { ViewObjectBase } from '@nao-todo/shared/types'
+import type { ViewObjectBase } from '@nao-todo/domain-base'
 
 /**
  * Pomodoro 记录类型

@@ -10,8 +10,6 @@ import { describe, expect, it } from 'vite-plus/test'
  *
  * @description 用**文件级**断言锁住「SSE 通道下线 + 桌面旧扫描器下线 + 单一实现装配 +
  *              类型迁移 + 开关清零」，防止只删一半（双通道会双提醒，PRD 硬约束）。
- *              移动端红线（`apps/mobile` / `packages/presentation-react`）由
- *              `guard:*` 与 `git status --porcelain` 把关，不在此断言。
  * @see docs/prds/2026-10-23-reminder-local-polling.md §七 AC10 · 报告 §1 影响面
  */
 

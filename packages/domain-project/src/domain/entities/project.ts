@@ -1,5 +1,5 @@
 import dayjs from 'dayjs'
-import { Entity } from '@nao-todo/shared/entity'
+import { Entity } from '@nao-todo/domain-base'
 
 /**
  * 判断可空时间戳是否「存在」

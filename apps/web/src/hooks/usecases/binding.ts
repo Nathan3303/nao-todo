@@ -1,12 +1,15 @@
 import type {
     AuthRepository,
     AuthUseCase,
+    CheckInWindowPort,
     UserConfigRepository,
     UserRepository,
     UserUseCase
 } from '@nao-todo/domain-identity'
 import type { BuiltInProjectRepository } from '@nao-todo/domain-built-in-project'
 import type { Requester } from '@nao-todo/shared'
+import { recordCheckInAttempt } from '@nao-todo/shared/session-renewal'
+import { beginCheckIn, endCheckIn } from '@nao-todo/shared/requester/checkin-window'
 import type { PomodoroRecordRepository, PomodoroRepository } from '@nao-todo/domain-pomodoro'
 import type { ProjectPreferenceRepository, ProjectRepository } from '@nao-todo/domain-project'
 import type { TagPreferenceRepository, TagRepository } from '@nao-todo/domain-tag'
@@ -103,6 +106,8 @@ export type UseCaseBinding = {
     createUserConfigRepository: (requester: Requester) => UserConfigRepository
     /** 内建项目仓储（两端同实现） */
     createBuiltInProjectRepository: () => BuiltInProjectRepository
+    /** 检入窗口端口（端运行态能力实现；领域层只依赖端口） */
+    createCheckInWindow: () => CheckInWindowPort
     decorateAuthUseCase?: (useCase: AuthUseCase) => AuthUseCase
     decorateUserUseCase?: (useCase: UserUseCase) => UserUseCase
     /**
@@ -131,6 +136,7 @@ export const useCaseBinding: UseCaseBinding = {
     createUserRepository: (requester) => newUserRepository(requester),
     createUserConfigRepository: (requester) => newUserConfigRepository(requester),
     createBuiltInProjectRepository: () => useBuiltInProjectRepository(),
+    createCheckInWindow: () => ({ recordCheckInAttempt, beginCheckIn, endCheckIn }),
     // C-59 / AC10（ADR-r5）：**web-only** 离线只读闸门；desktop binding 不提供本钩子
     // 阶段二 2A M6：业务 7 域已切本地优先 ⇒ 闸门仅保留身份域 `user`（ADR §5 M4/M5/M6）
     // P3（ADR 2026-09-24 §15.3）：任务域叠加**归档态只读守卫**（与 desktop 同逻辑，两端一致）

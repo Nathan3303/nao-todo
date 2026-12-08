@@ -1,4 +1,4 @@
-import { Entity } from '@nao-todo/shared/entity'
+import { Entity } from '@nao-todo/domain-base'
 
 /**
  * 番茄专注记录实体

@@ -40,7 +40,7 @@ const SKIP_DIRS = new Set([
     'coverage',
     '.pi'
 ])
-const SKIP_PATHS = ['apps/mobile', 'packages/presentation-react']
+const SKIP_PATHS: string[] = []
 const SOURCE_EXT = ['.ts', '.vue']
 
 /**
