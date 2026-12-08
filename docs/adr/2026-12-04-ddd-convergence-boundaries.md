@@ -54,6 +54,7 @@
 - **修订（2026-12-07，用户批准 D1）**：内核行上限 **220 → 250**、导出 **17 → 19**（新增 `valuesEqual` + `isAbsentValue` 两个符号，见 `docs/reports/2026-12-04-p3a-sync-policy-spec.md` §7 D1）—— 理由：`valuesEqual` 需被 infra / domain / presentation 三层共引且必须零依赖，只有 `@nao-todo/kernel` 满足方向合法性；上限是回归警报而非设计目标。**口径更正（2026-12-07，PM 追认）**：D1 批准时写的「17 → 18」为笔误（合同 §2.3 代码块本就声明两个符号），实测 `guard:kernel` = 236 行 / **19 导出**，仍在 ≤250 / ≤20 内。
 - **修订（2026-12-08，#426 收尾 · PM 拍板）**：新增 **`packages/domain-base`**（`Entity` + `ViewObjectBase` 落点）—— 理由：内核已无额度（**236 行 / 19 导出**，仅余 1 个导出），`Entity` 依赖 `dayjs`（内核必须零依赖），`presentation` 被 `DOMAIN_FORBIDDEN` 排除；`shared` 侧 `entity` 迁移后不宜再承载「所有领域实体基类」语义。**内核上限与导出数不变**（仍 ≤250 / ≤20）。
 - **修订（2026-12-08 同日）**：`domain → shared` 深路径依赖新增白名单段 **`domainSharedDeep`**（入 `scripts/layer-boundaries.json`，由 `guard:layer-boundaries` 裁决；新增即红 / 失效即红 / 增条即红）。当前登记 5 条（`query-options` ×3 · `unwrap-go-error` ×1 · `credential-codes` ×1），理由 = 共同下界；`session-renewal` / `checkin-window` 改走 `CheckInWindowPort`（必填构造参数），不再直引。
+- **修订（2026-12-08，#426 条目 3）**：`guard:kernel` 的 `countLines` 改**逻辑行数**口径（`\n` 数 +（非空且不以 `\n` 结尾 ? 1 : 0）），基线 **236 → 244**（8 个文件各 +1；仍 ≤250）。理由：根 `.editorconfig` `insert_final_newline=false` + oxfmt 会主动删尾换行 ⇒「源文件必须以 `\n` 结尾」的断言与格式门禁硬冲突；而只数 `\n` 会让「压成单行」的文件计 0 行（静默少计）。**⛔ 不再宣称「等价 `wc -l`」**。
 - 判据只对「新增」有效，不追溯历史（历史由 `legacy` 白名单逐条清零）。
 
 ## 相关指针

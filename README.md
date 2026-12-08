@@ -44,7 +44,7 @@ nao-todo/
 ├── apps/
 │   ├── web/                    # Web 客户端
 │   ├── desktop/                # Electron 桌面客户端（明文本地存储）
-│   └── mobile/                 # Lynx 移动客户端（不在 CI / 发布流水线）
+
 └── packages/
     ├── domain-built-in-project/# 内置项目领域（今天 / 本周等）
     ├── domain-identity/        # 身份认证领域（用户、JWT）

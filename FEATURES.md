@@ -211,7 +211,7 @@
 - ⚠️ **macOS 签名**：ad-hoc（`identity: "-"`、`hardenedRuntime: false`、**无公证**）⇒ 首次打开需在「系统设置 → 隐私与安全性」放行或 `xattr -dr com.apple.quarantine`；**仅 arm64，无 Intel 产物**（`DEF-76`）。
 - ✅ **发版流程**：SemVer（root / `apps/web` / `apps/desktop` 同步 bump）→ 发版 PR → squash 合并 → 注解 tag → Release（正文 = `docs/releases/vX.Y.Z.md`）；**发版检查项**：tag = `package.json` = `latest*.yml` 三者一致。
 - ✅ **CI 门禁**：`check`（格式 + lint + 类型 + 守卫）与 `test`（全仓测试），PR 另跑 Vercel 预览；分支保护 required 仅 `check`。
-- ✅ **质量守卫（五条）**：领域隔离 `guard:ddd` · 导入面可解析 `guard:barrel-imports` · 测试文件位置 `guard:test-location` · 门禁路径存在性 `guard:gate-pathspec` · **对比度 `guard:contrast`**（`scripts/contrast-audit.mjs`，CI 由 `packages/shared/__tests__/contrast-audit.test.ts` 复用同一阈值表执行）。原第六道 `guard:mobile-imports` 随移动端下线于 2026-12-08 退场（#434）。
+- ✅ **质量守卫（11 条脚本）**：CI `check` 实跑 6 条 —— 领域隔离 `guard:ddd` · 导入面可解析 `guard:barrel-imports` · 内核约束 `guard:kernel` · 层边界与白名单 `guard:layer-boundaries`（含 `domainSharedDeep`）· 测试文件位置 `guard:test-location` · 门禁路径存在性 `guard:gate-pathspec`；另有 `guard:contrast`（`scripts/contrast-audit.mjs`，CI 由 `packages/shared/__tests__/contrast-audit.test.ts` 复用同一阈值表）· `guard:audit` · `guard:commit-scope` · `guard:dist-comments` · `guard:release-versions`。原 `guard:mobile-imports` 随移动端下线于 2026-12-08 退场（#434）。
 - ✅ **设计基座**：`DESIGN.md` 只放组件库主题表达不了的约束；视觉值一律取 `nue-ui` + `nue-ui-theme-shadlike`，取用阶梯见 `DESIGN.md` §1.4；对比度阈值由脚本实测，不手写数字。
 
 ## 18. 已知限制（当前版本明确不支持）

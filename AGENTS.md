@@ -164,7 +164,7 @@ release. Add a tool name to select part of the graph. For example, run
 
 - 本仓 `.gitattributes` = **`* -text` + `/AGENTS.md text eol=lf`**：① `-text` 关闭 git 自动行尾转换，**保持既有 CRLF 基线零改动**（docs / 代码多为 CRLF）② **`/AGENTS.md` 必须根限定** —— 裸 `AGENTS.md` 曾同时匹配 `apps/mobile/AGENTS.md`（库内 CRLF，已随移动端下线删除；规则保留以防未来出现同名嵌套文件）。⛔ 禁止改成 `* text=auto eol=lf`（会把上千文件一次性归一 ⇒ 基线变更级大 diff，须走明确流程 + 通知下游）。
 - `vp check` **能拦也能修** EOL 不一致，但**管不到 git 传输层**（Windows `core.autocrlf=true` 时仍会隐形漂移）⇒ 两者互补。
-- **改本文件行尾类规则后必须跑「模拟 Windows」验证**：`git -c core.autocrlf=true clone` ⇒ `git status` 干净 + 关键文件 CR 计数正确（根 `AGENTS.md` = 0、`apps/mobile/AGENTS.md` = 25、docs 仍 CRLF）+ 无实质改动往返提交后 `git diff` 为空。**不得只看本机 `git status`**。
+- **改本文件行尾类规则后必须跑「模拟 Windows」验证**：`git -c core.autocrlf=true clone` ⇒ `git status` 干净 + 关键文件 CR 计数正确（根 `AGENTS.md` = 0、docs 仍 CRLF）+ 无实质改动往返提交后 `git diff` 为空。**不得只看本机 `git status`**。
 
 ### 前端与测试判据纪律
 

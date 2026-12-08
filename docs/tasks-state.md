@@ -35,11 +35,17 @@
 
 ## 434/426 · remove-mobile-and-kernel-wrapup
 
-| 任务号  | 状态   | 持有者                    | 卡点                         | 分支                                 |
-| :------ | :----- | :------------------------ | :--------------------------- | :----------------------------------- |
-| 434/426 | 进行中 | arch-designer → rd-infra2 | 等 arch 判定（426 条目 5/6） | `chore/2026-12-08-remove-mobile-426` |
+| 任务号  | 状态   | 持有者    | 卡点 | 分支                                 |
+| :------ | :----- | :-------- | :--- | :----------------------------------- |
+| 434/426 | 待验收 | rd-infra2 | —    | `chore/2026-12-08-remove-mobile-426` |
 
-- **交付记录**：2026-12-08 用户「删除移动端吧，不要了，然后完成 #426」+ 二选一确认（两个目录都删 · `#426` 全做含条目 6）。开工卡 `docs/2026-12-08-remove-mobile-426/kickoff.md`。`#434` = 删 `apps/mobile` + `packages/presentation-react` 并清理守卫/豁免/CI/依赖/文档引用面；`#426` 余项 3/5/6（条目 4 改类名随移动端消失而作废）。
+- **`T878` arch 判定（done）**：`ViewObjectBase` **不进内核**（内核已 19/236，仅余 1 个导出额度，且 `Entity` 需 `dayjs`）⇒ 新建 **`packages/domain-base`**；条目 6 = 22 文件 → 18 清零 + 4 文件 5 条白名单（`query-options`×3 / `unwrap-go-error` / `credential-codes`，理由 = 共同下界），`session-renewal` + `checkin-window` 改 `CheckInWindowPort`（**必填**）；条目 3 原建议「尾换行断言」。
+- **条目 3 口径反转（PM 拍板 A，2026-12-08）**：RD 实测 kernel **8/8 无尾换行**，且根 `.editorconfig` `insert_final_newline=false` ⇒ oxfmt **主动删尾换行**，与「必须有 `\n`」硬冲突（`packages/kernel/.editorconfig` 不被识别）。改选 **A：`countLines` = `\n` 数 +（非空且无尾换行 ? 1 : 0）**，删该断言；基线 **236 → 244**（8 文件各 +1，仍 ≤250）。**arch 该条建议作废**，脚本头注释不得再宣称「等价 `wc -l`」。
+- **`T879` 删除完成（`e8eecafe`）**：117 文件 / +3539 / −15469；`apps/mobile` + `packages/presentation-react` 两目录消失，`guard:mobile-imports` 整条退场（脚本 + package 脚本 + CI 接线），`MOBILE_REDLINE_ROOTS` / `MOBILE_EXEMPT` / 5 处 `SKIP_PATHS`（清空为 `[]`，用例零删除）/ pomodoro「不得引移动端包」断言（删该条 + 注释）清理；lockfile −288 packages；`vp check` 0 error/1636 files；全仓 506 文件 / 4185 例 / 0 红；双构建 rc=0。
+- **`T880` QA 中间复验 = PASS + 4 缺陷**：D1 行尾（3 个 `.mjs` 被 CRLF→LF 整体重写；**更正**：真凶是 `task-01-subtask-inherit.mjs`，`day-view-hit.mjs` 本就 CR=0，QA 报告记错）· D2 README/FEATURES 仍写移动端存在 · D3 PM 把 `AGENTS.md` §9 误判为随移动端失效（`DESIGN.md` §4 约束的是 Web 移动浏览器，仍生效）· D4 `components:167` 校验已删文件 + `pnpm-workspace.yaml` override 理由指 `@lynx-js`。
+- **`T881` 四笔（`770c7420` / `d881ffba` / `095f8d4b` / `a6f5f082`）**：D1 CR 恢复（1367/1891/129 与 `origin/main` 相等，diff 各 1 行注释）· D4 override 注释校正 · 条目 5 新建 `packages/domain-base`（17 处 import / 5 包 dep；shared 侧删净；顺带补 `dayjs` 声明）· 条目 6 端口化 + `domainSharedDeep` 五条机械校验（未登记/失效/重复/增条各红）· 条目 3 `countLines` 改逻辑行数（`guard:kernel` 报 **8/244/19**，单行文件计 1 不计 0）。PM 文档（`AGENTS.md` / `DESIGN.md` / `README.md` / `FEATURES.md` / ADR 修订条）已随提交入库。
+- **`T882` qa 批末终验（进行中）**。
+- **原始派单**：2026-12-08 用户「删除移动端吧，不要了，然后完成 #426」+ 二选一确认（两个目录都删 · `#426` 全做含条目 6）。开工卡 `docs/2026-12-08-remove-mobile-426/kickoff.md`。`#434` = 删 `apps/mobile` + `packages/presentation-react` 并清理守卫/豁免/CI/依赖/文档引用面；`#426` 余项 3/5/6（条目 4 改类名随移动端消失而作废）。
 
 ## 四、接续快照（PM 重开用 · 2026-12-08 收口）
 
