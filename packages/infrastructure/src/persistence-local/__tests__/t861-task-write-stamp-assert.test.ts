@@ -145,4 +145,45 @@ describe('T861：tasks 写入戳字段运行期断言', () => {
             await expect(putWithSyncBase(localDatabase.projects, project)).resolves.toBeDefined()
         })
     })
+
+    describe('防回归：表身份与合法边界（QA T862 O3）', () => {
+        it('① 表身份判定读 table.name：第二个参数写错表名仍抛错', async () => {
+            await expect(
+                putWithSyncBaseAndEnqueue(
+                    localDatabase,
+                    localDatabase.tasks,
+                    'projects',
+                    taskRecord({ id: 't861-name-confused', deletedAt: null }),
+                    'upsert',
+                    NOW
+                )
+            ).rejects.toThrow(/tasks\.deletedAt.*null/)
+        })
+
+        it("② 合法边界不误杀：'' / ISO Z / +08:00 / 非空 parentTaskId", async () => {
+            const legalRecords = [
+                taskRecord({ id: 't861-legal-empty' }),
+                taskRecord({ id: 't861-legal-z', deletedAt: '2026-01-01T00:00:00.000Z' }),
+                taskRecord({
+                    id: 't861-legal-offset',
+                    archivedAt: '2026-01-01T00:00:00+08:00'
+                }),
+                taskRecord({ id: 't861-legal-parent', parentTaskId: 'parent-1' })
+            ]
+            for (const record of legalRecords) {
+                await expect(writeTask(record)).resolves.toBeUndefined()
+            }
+        })
+
+        it('② 非法日历日 2026-13-01 ⇒ 抛错（不是「长度像 ISO」就放行）', async () => {
+            await expect(
+                writeTask(
+                    taskRecord({
+                        id: 't861-bad-calendar',
+                        deletedAt: '2026-13-01T00:00:00.000Z'
+                    })
+                )
+            ).rejects.toThrow(/tasks\.deletedAt.*ISO/)
+        })
+    })
 })
