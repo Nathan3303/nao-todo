@@ -1,5 +1,5 @@
 import type { Go } from '@nao-todo/kernel'
-import { Entity } from '@nao-todo/shared/entity'
+import { Entity } from '@nao-todo/domain-base'
 
 import dayjs from 'dayjs'
 import { SNOOZE_MAX_MINUTES, SNOOZE_MIN_MINUTES } from '../constants'

@@ -1,6 +1,5 @@
 export * from './commands'
 export * from './constants'
-export * from './entity'
 export * from './hooks'
 export * from './locales'
 export * from './requester'

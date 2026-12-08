@@ -1,5 +1,5 @@
 import type { GetTasksOptions, TaskColumnOptions } from '@nao-todo/kernel'
-import type { ViewObjectBase } from '@nao-todo/shared/types'
+import type { ViewObjectBase } from '@nao-todo/domain-base'
 
 // 项目偏好视图对象
 export type ProjectPreferenceViewObject = ViewObjectBase & {

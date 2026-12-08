@@ -1,0 +1,16 @@
+{
+    "name": "@nao-todo/domain-base",
+    "version": "0.1.0",
+    "author": "Nathan Lee",
+    "private": true,
+    "main": "index.ts",
+    "type": "module",
+    "files": [
+        "src/**/*",
+        "index.ts"
+    ],
+    "dependencies": {
+        "@nao-todo/kernel": "workspace:*",
+        "dayjs": "^1.11.0"
+    }
+}
