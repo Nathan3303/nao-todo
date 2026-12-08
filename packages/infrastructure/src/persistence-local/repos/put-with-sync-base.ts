@@ -2,6 +2,53 @@ import type { Table } from 'dexie'
 import type { NaoTodoLocalDatabase, SyncAction } from '../db/local-database'
 import { syncTracker } from '../../persistence-sync/sync-tracker'
 
+/** 任务行索引戳字段（记录层必须是字符串：#419 / T861） */
+const TASK_STAMP_FIELDS = ['deletedAt', 'archivedAt', 'givenUpAt', 'parentTaskId'] as const
+
+/** ISO 时间戳前缀（日期或日期时间；具体日历日由 `Date.parse` 兜） */
+const ISO_STAMP_RE = /^\d{4}-\d{2}-\d{2}(?:T.+)?$/
+
+/** 记录层合法 ISO 时间戳（'' 由调用点单独放行；非法日历日 ⇒ false） */
+const isIsoStamp = (value: string): boolean =>
+    ISO_STAMP_RE.test(value) && !Number.isNaN(Date.parse(value))
+
+/**
+ * 任务写入戳字段**运行期**断言（仅开发 / 测试生效 · #419 / T861）
+ * @description 静态守卫只能拦「源码里可见的裸 null」，经变量 / 函数返回值 / 外部数据进来的坏值
+ *              它看不见 ⇒ 在唯一落库入口按 `table.name === 'tasks'` 只校验任务表的 4 个戳字段：
+ *              `deletedAt` / `archivedAt` / `givenUpAt` = `''` 或合法 ISO 时间字符串；
+ *              `parentTaskId` = `''` 或非空 id 字符串；非字符串（`null` / `undefined` / 数字 / 对象）
+ *              一律抛错。其它表（projects / pomodoros / comments …）的 `null` 戳不受影响。
+ *              生产构建 `import.meta.env?.DEV` = false ⇒ 调用被消除，不打扰线上。
+ */
+const assertTaskWriteStamps = (tableName: string, record: unknown): void => {
+    if (tableName !== 'tasks') return
+    const row = record as Record<string, unknown>
+    for (const field of TASK_STAMP_FIELDS) {
+        const value = row[field]
+        if (typeof value !== 'string') {
+            throw new Error(
+                `[T861] tasks.${field} 写戳运行期断言失败：必须是字符串（'' / 合法 ISO / 非空 id），实际 ${
+                    value === null ? 'null' : typeof value
+                }`
+            )
+        }
+        if (field === 'parentTaskId') {
+            if (value !== '' && value.trim() === '') {
+                throw new Error(
+                    `[T861] tasks.${field} 写戳运行期断言失败：必须是 '' 或非空 id 字符串，实际纯空白字符串`
+                )
+            }
+            continue
+        }
+        if (value !== '' && !isIsoStamp(value)) {
+            throw new Error(
+                `[T861] tasks.${field} 写戳运行期断言失败：必须是 '' 或合法 ISO 时间字符串，实际非法 ISO 字符串 "${value}"`
+            )
+        }
+    }
+}
+
 /**
  * 写回行时保留 per-row 服务端版本基线（`syncedServerUpdatedAt`）。
  *
@@ -19,6 +66,7 @@ export const putWithSyncBase = async <T extends { id: string }>(
     table: Table<T, string>,
     record: T
 ): Promise<unknown> => {
+    if (import.meta.env?.DEV) assertTaskWriteStamps(table.name, record)
     const existing = (await table.get(record.id)) as { syncedServerUpdatedAt?: string } | undefined
     const base = existing?.syncedServerUpdatedAt
     if (base !== undefined) {
