@@ -5,23 +5,73 @@ import {
     TaskEntity
 } from '@nao-todo/domain-task'
 import { cryptoService } from '../crypto/crypto-service'
+import { logStructured, STRUCTURED_LOG_EVENTS } from '../../observability/structured-log'
 import type { TaskCheckItemRecord, TaskCommentRecord, TaskRecord } from '../db/local-database'
+
+/**
+ * 记录层戳字段**非字符串坏值**归一（`#430`）
+ * @description 四条索引戳字段只应落 `''` 或合法字符串；服务端 / 旧库可能透传
+ *              `number` / `object` / `boolean` / 假字符串（`'   '`、`'null'`、非法日期）。
+ *              坏值一律归 `''`（**不抛**：同步/迁移路径抛错会打断用户同步），并走结构化日志留痕。
+ *              ⚠️ 告警**每进程每字段一次**（`warnedStampFields`），防脏数据刷屏。
+ */
+const warnedStampFields = new Set<string>()
+
+/** 值的实际类型（日志文案用；⛔ 不落业务值） */
+const describeValueType = (value: unknown): string => {
+    if (value === null) return 'null'
+    if (Array.isArray(value)) return 'array'
+    return typeof value
+}
+
+/** 坏值一次性告警（字段名 + 实际类型；同一字段后续坏值不再重复） */
+const reportBadStamp = (field: string, value: unknown): void => {
+    if (warnedStampFields.has(field)) return
+    warnedStampFields.add(field)
+    logStructured('warn', STRUCTURED_LOG_EVENTS.TASK_RECORD_STAMP_NORMALIZED, {
+        field,
+        valueType: describeValueType(value)
+    })
+}
+
+/** 时间戳字段合法值：非空字符串且可被 `Date.parse`（口径：`''` 或可解析时间串） */
+const isParseableStamp = (value: unknown): value is string =>
+    typeof value === 'string' && value.length > 0 && !Number.isNaN(Date.parse(value))
 
 /**
  * 记录层空戳归一（Issue #376 / v6 索引不变量）
  * @description `null` / `undefined` 不是 IndexedDB 合法键 ⇒ 含空值的行**不会进入**复合索引
  *              `[userId+parentTaskId+deletedAt+archivedAt+givenUpAt]`（列表缺行）。
  *              写入唯一落点 = 本文件 `taskEntityToRecord`（本地写 + pull 共用），空值一律 `''`。
+ *              `#430`：非字符串 / 假字符串（空白、非 ISO）⇒ `''` + 一次性告警。
  */
-const toRecordStamp = (value: string | null | undefined): string => value ?? ''
+const toRecordStamp = (value: unknown, field: string): string => {
+    if (value === null || value === undefined || value === '') return ''
+    if (isParseableStamp(value)) return value
+    reportBadStamp(field, value)
+    return ''
+}
+
+/** `parentTaskId` 归一：只要求**非空字符串**（ID 无日期语义；空白串视为坏值） */
+const toRecordId = (value: unknown, field: string): string => {
+    if (value === null || value === undefined || value === '') return ''
+    if (typeof value === 'string' && value.trim().length > 0) return value
+    reportBadStamp(field, value)
+    return ''
+}
 
 /**
  * 记录层 `givenUpAt` 归一（按 `isGivenUpBy` 口径）
  * @description 只有「非空且合法日期」才算已放弃；`null` / `undefined` / `''` / **非法日期** 全部归 `''`。
  *              若保留非法日期，默认视图按 `!isGivenUp` 会保留该行，却因复合索引前缀不匹配而漏行。
+ *              `#430`：非字符串 / 非法日期串 ⇒ `''` + 一次性告警（合法 ISO 判定不变）。
  */
-const toRecordGivenUpAt = (value: string | null | undefined): string =>
-    isGivenUpBy(value) ? (value as string) : ''
+const toRecordGivenUpAt = (value: unknown): string => {
+    if (value === null || value === undefined || value === '') return ''
+    if (isGivenUpBy(value as string)) return value as string
+    reportBadStamp('givenUpAt', value)
+    return ''
+}
 
 /**
  * TaskEntity → TaskRecord
@@ -34,7 +84,7 @@ export const taskEntityToRecord = async (
 ): Promise<TaskRecord> => ({
     id: entity.id,
     userId,
-    parentTaskId: toRecordStamp(entity.parentTaskId),
+    parentTaskId: toRecordId(entity.parentTaskId, 'parentTaskId'),
     name: await cryptoService.encrypt(entity.name),
     description: await cryptoService.encrypt(entity.description),
     state: entity.state,
@@ -43,7 +93,7 @@ export const taskEntityToRecord = async (
     endAt: entity.endAt,
     projectId: entity.projectId,
     tags: [...entity.tags],
-    archivedAt: toRecordStamp(entity.archivedAt),
+    archivedAt: toRecordStamp(entity.archivedAt, 'archivedAt'),
     starMarkAt: entity.starMarkAt,
     givenUpAt: toRecordGivenUpAt(entity.givenUpAt),
     remindAt: entity.remindAt,
@@ -58,7 +108,7 @@ export const taskEntityToRecord = async (
     sortId: entity.sortId,
     createdAt: entity.createdAt,
     updatedAt: entity.updatedAt,
-    deletedAt: toRecordStamp(entity.deletedAt)
+    deletedAt: toRecordStamp(entity.deletedAt, 'deletedAt')
 })
 
 /**
