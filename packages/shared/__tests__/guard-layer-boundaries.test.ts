@@ -377,6 +377,80 @@ describe('F2 同族（T833）：正则字面量识别（三段式构造 / 除法
     })
 })
 
+describe('#423 收敛解：`)` / `]` / 标识符后的 `/` 纳入正则候选', () => {
+    const LOCAL_SPEC = '@nao-todo/infrastructure/src/persistence-local/session/local-session'
+    const INFRA_LOCAL = `import { localSession } from '${LOCAL_SPEC}'`
+
+    /** 断言「说明符仍可见」+「仓扫判红」（两路都要，防只测其中一层） */
+    const assertDetected = (source: string, name: string) => {
+        expect(
+            collectModuleUsages(stripComments(source)).map((usage) => usage.specifier)
+        ).toContain(LOCAL_SPEC)
+        const root = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, [`apps/web/src/${name}.ts`]: source }
+        })
+        const result = run(root)
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain(`新增越界：apps/web/src/${name}.ts`)
+    }
+
+    it('① Issue 构造：`if (s) /[a/*]/` + 尾部块注释 + 中间越界 ⇒ 红（改前绿）', () => {
+        assertDetected(
+            [
+                'export const t = (s: string) => {',
+                '    if (s) /[a/*]/.test(s)',
+                '    return s',
+                '}',
+                INFRA_LOCAL,
+                '/* 尾部注释 */',
+                ''
+            ].join('\n'),
+            'issue-paren'
+        )
+    })
+
+    it('② 反向对照：去掉尾部块注释 ⇒ 仍红（不依赖尾部注释因子）', () => {
+        assertDetected(['if (s) /[a/*]/.test(s)', INFRA_LOCAL, ''].join('\n'), 'issue-no-tail')
+    })
+
+    it('③ 反向对照：正则紧跟 `=` ⇒ 红（既有口径不回退）', () => {
+        assertDetected(
+            ['const pattern = /[a/*]/', INFRA_LOCAL, '/* 尾部注释 */', ''].join('\n'),
+            'issue-eq'
+        )
+    })
+
+    it('④ `/[/*]/`、`/[\\w/*]/`、`/[a-z/*]/` 紧跟 `if (s)` ⇒ 三形态均红', () => {
+        const forms = ['/[/*]/', '/[\\w/*]/', '/[a-z/*]/']
+        forms.forEach((form, index) => {
+            assertDetected(
+                [`if (s) ${form}.test(s)`, INFRA_LOCAL, '/* 尾部注释 */', ''].join('\n'),
+                `issue-form-${index}`
+            )
+        })
+    })
+
+    it('⑤ 标识符前导 `throw /[a/*]/` ⇒ 红（表达式前导关键词入集合）', () => {
+        assertDetected(
+            ['throw /[a/*]/', INFRA_LOCAL, '/* 尾部注释 */', ''].join('\n'),
+            'issue-throw'
+        )
+    })
+
+    it('⑥ 除法不误进正则态：`if (ok) total / 2` + 注释 + 真实 import ⇒ 只计真实 import', () => {
+        const source = [
+            'if (ok) total / 2',
+            '/* 注释里的 @nao-todo/infrastructure/x 不算 */',
+            INFRA_LOCAL,
+            ''
+        ].join('\n')
+        expect(collectModuleUsages(stripComments(source)).map((usage) => usage.specifier)).toEqual([
+            LOCAL_SPEC
+        ])
+    })
+})
+
 describe('readBaseBaseline 四态（F3 顺带：reader 自身必须有夹具）', () => {
     /** 造一个有 git 历史的临时仓 */
     const makeGitRoot = (files: Record<string, string>) => {
