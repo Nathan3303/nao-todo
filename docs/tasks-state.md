@@ -34,9 +34,12 @@
 
 | 任务号 | 状态   | 持有者    | 卡点 | 分支                              |
 | :----- | :----- | :-------- | :--- | :-------------------------------- |
-| 419    | 待开工 | rd-infra2 | —    | `fix/419-task-write-stamp-assert` |
+| 419    | 待验收 | rd-infra2 | —    | `fix/419-task-write-stamp-assert` |
 
-- **交付记录**：2026-12-07 用户「修」= 开工卡通过（`fix` 轻通道，卡见 `docs/419-task-write-stamp-assert/kickoff.md`）；`T861` 派 rd-infra2。验收 4 条：先红后绿 · 断言落唯一写入口且只对 tasks · 生产构建不含断言 · diff 只碰修复路径。
+- **交付记录**：2026-12-07 用户「修」= 开工卡通过（`fix` 轻通道，卡见 `docs/419-task-write-stamp-assert/kickoff.md`）；`T861` 派 rd-infra2 → **回执 done(full)** `cce6762b` / PR #429 draft：断言在 `putWithSyncBase`（`import.meta.env?.DEV` 生效，按 `table.name === 'tasks'` 只查四字段必须为字符串；前三者 `''` 或合法 ISO）。红→绿：未加断言 **18 failed / 4 passed** ⇒ 加后 **22/22**；三态 wired（DEV=true 抛错 / DEV=false 不抛 / 非任务表不抛）；生产消除 dist grep `T861`=0、`assertTaskWriteStamps`=0（邻接 `syncedServerUpdatedAt`=27 证非假阴性）；变异 ① 只查 null ⇒ 14F ② 去表名判定 ⇒ 3F。受影响面：`persistence-local` 32 文件/247 例/0 红 · 同步关键面 6 文件/41 例/0 红 · `vp check` 0 error · 五守卫 rc=0 · 移动端 0 行。
+- **`T862` qa 复验已派（2026-12-07）**：重点查「是否存在绕过 `putWithSyncBase` 直写 tasks 表的路径」+ 攻击断言本身 + 生产消除复核 + 批末全范围门禁。
+- **环境异常（沿用 T860 事实）**：本机 `git@github.com:22` 连续被对端关闭 ⇒ push/fetch 走 HTTPS + `gh auth git-credential`；`LAYER_BOUNDARIES_BASE_REF` 用已核实的 `origin/main` 基线时须注明。
+- **原始记录**：验收 4 条：先红后绿 · 断言落唯一写入口且只对 tasks · 生产构建不含断言 · diff 只碰修复路径。
 - **背景指针**：Issue #419 · 逃逸证据 `docs/qa/2026-12-03-T814-376-verify.md`（F9）· 相关 `#376`。
 
 ## 四、接续快照（PM 重开用 · 2026-12-07 批次终态）
