@@ -98,25 +98,45 @@ export const walkSources = (root, rel) => {
  * 提取源码里的全部**模块说明符**（四种形态，F1）
  * @description `from '…'` / 动态 `import('…')` / 副作用 `import '…'` / `require('…')`。
  *              只认 `from` 会给「动态导入/副作用导入/require」留绕过面（QA T849 实测）。
+ *              **模板字面量**（Issue #426 G2）：无反引号内插值的 `` import(`…`) `` 与单/双引号同属
+ *              静态说明符，照常判红/绿；含 `${…}` 的无法静态校验 ⇒ 标 `interpolated: true`，
+ *              由判据 fail-closed 拦截（不得静默放行）。
  *              **先掩码注释**（Issue #426 G1）：注释里的 `import { Go } from '@nao-todo/kernel/src/golang'`
  *              是说明文字，不是真实依赖；不剥即误红。掩码长度不变 ⇒ `index` 仍可直接对回原文。
  * @param {string} source
- * @returns {{ specifier: string, index: number }[]}
+ * @returns {{ specifier: string, index: number, interpolated: boolean }[]}
  */
 export const collectSpecifiers = (source) => {
-    /** @type {{ specifier: string, index: number }[]} */
+    /** @type {{ specifier: string, index: number, interpolated: boolean }[]} */
     const out = []
     const code = stripComments(source)
     /** @type {RegExp[]} */
-    const patterns = [
+    const quotedPatterns = [
         /\bfrom\s*(['"])([^'"]+)\1/g,
         /\bimport\s*\(\s*(['"])([^'"]+)\1\s*\)/g,
         /\bimport\s+(['"])([^'"]+)\1/g,
         /\brequire\s*\(\s*(['"])([^'"]+)\1\s*\)/g
     ]
-    for (const re of patterns) {
+    for (const re of quotedPatterns) {
         for (const match of code.matchAll(re)) {
-            out.push({ specifier: match[2], index: match.index ?? 0 })
+            out.push({ specifier: match[2], index: match.index ?? 0, interpolated: false })
+        }
+    }
+    /** 无反引号内插值的模板字面量 = 静态说明符；含 `${…}` ⇒ interpolated（fail-closed） */
+    const templatePatterns = [
+        /\bfrom\s*`([^`]*)`/g,
+        /\bimport\s*\(\s*`([^`]*)`\s*\)/g,
+        /\bimport\s+`([^`]*)`/g,
+        /\brequire\s*\(\s*`([^`]*)`\s*\)/g
+    ]
+    for (const re of templatePatterns) {
+        for (const match of code.matchAll(re)) {
+            const specifier = match[1]
+            out.push({
+                specifier,
+                index: match.index ?? 0,
+                interpolated: specifier.includes('${')
+            })
         }
     }
     return out
@@ -241,7 +261,13 @@ export const runKernelGuard = (options = {}) => {
     for (const file of repoFiles) {
         if (EXEMPT_FIXTURE_FILES.has(file)) continue
         const source = readFileSync(join(root, file), 'utf8')
-        for (const { specifier } of collectSpecifiers(source)) {
+        for (const { specifier, interpolated } of collectSpecifiers(source)) {
+            if (interpolated) {
+                violations.push(
+                    `kernel 动态说明符无法静态校验：${file} → \`${specifier}\`（fail-closed：含 \${} 插值，需静态化或显式豁免）`
+                )
+                continue
+            }
             if (!specifier.startsWith(`${KERNEL_PACKAGE}/`)) continue
             violations.push(`kernel 禁深路径导入：${file} → '${specifier}'（只许 @nao-todo/kernel）`)
         }
@@ -250,7 +276,13 @@ export const runKernelGuard = (options = {}) => {
     // —— 判据 5a：kernel 内不得依赖外部（按**解析后的路径**判定，相对路径也解析） ——
     for (const file of srcFiles) {
         const source = readFileSync(join(root, file), 'utf8')
-        for (const { specifier } of collectSpecifiers(source)) {
+        for (const { specifier, interpolated } of collectSpecifiers(source)) {
+            if (interpolated) {
+                violations.push(
+                    `kernel 外部依赖（动态说明符无法静态校验）：${file} → \`${specifier}\`（fail-closed）`
+                )
+                continue
+            }
             if (!specifier.startsWith('.')) {
                 violations.push(
                     `kernel 外部依赖：${file} → '${specifier}'（kernel 必须零 workspace / 运行时依赖）`

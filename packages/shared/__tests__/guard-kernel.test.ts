@@ -270,7 +270,55 @@ describe('#426 G1：注释里的深路径说明文字不得误红（先掩码注
         expect(result.violations.join('\n')).toContain('kernel 禁深路径导入：apps/web/src/mixed.ts')
     })
 
-    it('空扫描（0 个源文件）⇒ 红（不得空转）= 不幽墨地假绿', () => {
+    it('空扫描（0 个源文件）⇒ 红（不得空转）', () => {
+        const root = makeRoot({ kernelPkg: KERNEL_PKG })
+        expect(runKernelGuard({ root }).violations.join('\n')).toContain('0 个源文件')
+    })
+})
+
+describe('#426 G2：模板字面量动态说明符（无插值按静态判 / 含插值 fail-closed）', () => {
+    it('无插值模板字面量的深路径 ⇒ 红（命中）', () => {
+        const root = makeRoot({
+            kernelFiles: SMALL_KERNEL,
+            otherFiles: {
+                'apps/web/src/tpl.ts':
+                    'export const load = () => import(`@nao-todo/kernel/src/golang`)\n'
+            }
+        })
+        const result = runKernelGuard({ root })
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('kernel 禁深路径导入：apps/web/src/tpl.ts')
+    })
+
+    it('无插值模板字面量的根入口 ⇒ 绿（不命中）', () => {
+        const root = makeRoot({
+            kernelFiles: SMALL_KERNEL,
+            otherFiles: {
+                'apps/web/src/tpl-ok.ts': 'export const load = () => import(`@nao-todo/kernel`)\n'
+            }
+        })
+        expect(runKernelGuard({ root }).violations).toEqual([])
+    })
+
+    it('含 `${}` 插值 ⇒ 红（fail-closed，不得静默通过）', () => {
+        const root = makeRoot({
+            kernelFiles: SMALL_KERNEL,
+            otherFiles: {
+                'apps/web/src/tpl-dyn.ts': [
+                    "const base = 'golang'",
+                    'export const load = () => import(`@nao-todo/kernel/src/${base}`)',
+                    ''
+                ].join('\n')
+            }
+        })
+        const result = runKernelGuard({ root })
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain(
+            '动态说明符无法静态校验：apps/web/src/tpl-dyn.ts'
+        )
+    })
+
+    it('空扫描（0 个源文件）⇒ 红（不得空转）', () => {
         const root = makeRoot({ kernelPkg: KERNEL_PKG })
         expect(runKernelGuard({ root }).violations.join('\n')).toContain('0 个源文件')
     })
