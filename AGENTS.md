@@ -78,8 +78,8 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 5. **对比度下限**：文本 ≥4.5:1、图形 / 边框 ≥3:1（验收口径，见 `DESIGN.md`）。
 6. **状态占位统一**：内容区域的 loading / error / empty **一律用 `LoadingError`**（`packages/shared/components/loading-error`），不得自绘空态 / 错误态；详见 `DESIGN.md` §4.1。
 7. **不另创体系**：沿用既有 `nue-*` token 与组件；确需新增 token / 组件 ⇒ 先报 PM。
-8. **移动端红线不变**：`packages/presentation-react` 与 `apps/mobile` 不随桌面 / Web 需求改动。
-9. **移动浏览器视口与安全区**：视口基（单一基 / 动态优先）、安全区内缩、桌面零变化三条不变量与源级守卫见 `DESIGN.md` §9；⛔ 不以裸静态视口单位作高度基、不用含滚动条宽度的视口单位作宽度基。
+8. **移动端已下线（2026-12-08，用户决定，Issue #434）**：`apps/mobile` 与 `packages/presentation-react` 已整体删除，原「移动端红线」条款作废 ⇒ 现改为**目录不存在**硬断言（见「全范围门禁」⑤）。
+9. **移动浏览器视口与安全区**（历史条款，随移动端下线失效）：原规则见 `DESIGN.md` §4 / §9，保留为归档口径，⛔ 不再对 Web / 桌面新增约束。
 
 出处：2026-09-28 冲突面板视觉走查（T338/T339/T340/T342/T343）；实测证据与设计语言见 `DESIGN.md`。
 
@@ -130,11 +130,11 @@ release. Add a tool name to select part of the graph. For example, run
 ### 校验与构建
 
 - `vp install` → `vp check`（格式 + lint + 类型）→ `vp test`。
-- 守卫：`pnpm run guard:ddd`（领域隔离 + **domain 禁引 `@nao-todo/shared/components`**）· `pnpm run guard:mobile-imports`（**移动端红线**：`packages/presentation-react` / `apps/mobile` 禁引 `persistence-local` / `persistence-sync`，会拖入 Dexie）· `pnpm run guard:barrel-imports`（**导入面可解析性**，覆盖 `.vue` 的 type-only 导入，补 `vp check` 的 `TS2305` 盲区；纯静态 0.6s）· `pnpm run guard:gate-pathspec`（**门禁 pathspec 存在性**，防「路径写错 ⇒ git 静默忽略 ⇒ 门禁恒 0」；文档确需引用错误路径示例时该行加 `<!-- gate-pathspec:ignore -->`）· `pnpm run guard:test-location`（测试文件须在 `__tests__/` 内，排除移动端两处与构建产物）· `pnpm run guard:commit-scope`（提交前预检）· `pnpm run guard:audit`（依赖审计）· `pnpm run guard:release-versions`（发版版本一致性）。
+- 守卫：`pnpm run guard:ddd`（领域隔离 + **domain 禁引 `@nao-todo/shared/components`**）· `pnpm run guard:barrel-imports`（**导入面可解析性**，覆盖 `.vue` 的 type-only 导入，补 `vp check` 的 `TS2305` 盲区；纯静态 0.6s）· `pnpm run guard:gate-pathspec`（**门禁 pathspec 存在性**，防「路径写错 ⇒ git 静默忽略 ⇒ 门禁恒 0」；文档确需引用错误路径示例时该行加 `<!-- gate-pathspec:ignore -->`）· `pnpm run guard:test-location`（测试文件须在 `__tests__/` 内，排除构建产物）· `pnpm run guard:commit-scope`（提交前预检）· `pnpm run guard:audit`（依赖审计）· `pnpm run guard:release-versions`（发版版本一致性）。
 - 构建：`pnpm exec vp run webapp build`、`pnpm run desktop:build`。⚠️ **`desktop:build` 只产出 `apps/desktop/out/`（electron-vite build），可运行的本地包需再跑 `apps/desktop/node_modules/.bin/electron-builder --dir`**（= `dist:dir` 去掉 icon 步）—— 2026-10-27 两次把「编译通过」误当「可运行产物已更新」。`desktop:build` 现为「构建 + 产物注释守卫」两段，rc=0 不等于「仅仅编译通过」。
 - **对照 / 回归类构建一律在 `git worktree` 固定提交里做**（`git worktree add /tmp/x <commit>`，测完 remove），避免把在制改动打进包。
 
-**全范围门禁（交付验收口径）**：① `pnpm exec vp check`（格式 + lint + 类型，**0 error**）；② **全仓** `pnpm exec vp test --run`（非子目录；须报**文件数 / 例数 / 红数**）；③ `pnpm run guard:ddd`（exit 0）；④ `webapp build` 与 `desktop:build`（均 exit 0）；⑤ 移动端红线 `git status --porcelain -- packages/presentation-react apps/mobile` = **0 行**；⑥ `guard:gate-pathspec`；⑦ `guard:barrel-imports`；⑧ `guard:mobile-imports`；⑨ `guard:test-location`（⑥–⑧ 为用户 2026-09-23 确认保留项，⑨ 为 2026-09-29 新增，已接入 CI `check`）。
+**全范围门禁（交付验收口径）**：① `pnpm exec vp check`（格式 + lint + 类型，**0 error**）；② **全仓** `pnpm exec vp test --run`（非子目录；须报**文件数 / 例数 / 红数**）；③ `pnpm run guard:ddd`（exit 0）；④ `webapp build` 与 `desktop:build`（均 exit 0）；⑤ 移动端下线断言 `test ! -d apps/mobile && test ! -d packages/presentation-react`（两目录须不存在；2026-12-08 起替代原「移动端红线 0 行」，同一句再跑 `git status --porcelain` 应无输出 = 提交前工作区干净）；⑥ `guard:gate-pathspec`；⑦ `guard:barrel-imports`；⑧ `guard:test-location`（⑥–⑦ 为用户 2026-09-23 确认保留项，⑧ 为 2026-09-29 新增，均接入 CI `check`；原 `guard:mobile-imports` 已随移动端下线退场）。
 
 **门禁执行口径**：迭代期只跑**受影响面 + 其依赖包**并给**精确数字 / 退出码**（不得只写「pass」，只跑子目录而不说明面不算数）；全仓门禁在批末统一跑 1–2 次作为硬闸门。全仓转红 ⇒ 定位到谁的面谁返工。
 
@@ -162,7 +162,7 @@ release. Add a tool name to select part of the graph. For example, run
 
 ### 行尾（EOL）约定
 
-- 本仓 `.gitattributes` = **`* -text` + `/AGENTS.md text eol=lf`**：① `-text` 关闭 git 自动行尾转换，**保持既有 CRLF 基线零改动**（docs / 代码多为 CRLF）② **`/AGENTS.md` 必须根限定** —— 裸 `AGENTS.md` 会同时匹配 `apps/mobile/AGENTS.md`（库内 CRLF）⇒ 归一会触碰移动端红线（本机 stat 缓存看不出，**fresh clone / CI 会报 `M apps/mobile/AGENTS.md`**）。⛔ 禁止改成 `* text=auto eol=lf`（会把上千文件一次性归一 ⇒ 基线变更级大 diff，须走明确流程 + 通知下游）。
+- 本仓 `.gitattributes` = **`* -text` + `/AGENTS.md text eol=lf`**：① `-text` 关闭 git 自动行尾转换，**保持既有 CRLF 基线零改动**（docs / 代码多为 CRLF）② **`/AGENTS.md` 必须根限定** —— 裸 `AGENTS.md` 曾同时匹配 `apps/mobile/AGENTS.md`（库内 CRLF，已随移动端下线删除；规则保留以防未来出现同名嵌套文件）。⛔ 禁止改成 `* text=auto eol=lf`（会把上千文件一次性归一 ⇒ 基线变更级大 diff，须走明确流程 + 通知下游）。
 - `vp check` **能拦也能修** EOL 不一致，但**管不到 git 传输层**（Windows `core.autocrlf=true` 时仍会隐形漂移）⇒ 两者互补。
 - **改本文件行尾类规则后必须跑「模拟 Windows」验证**：`git -c core.autocrlf=true clone` ⇒ `git status` 干净 + 关键文件 CR 计数正确（根 `AGENTS.md` = 0、`apps/mobile/AGENTS.md` = 25、docs 仍 CRLF）+ 无实质改动往返提交后 `git diff` 为空。**不得只看本机 `git status`**。
 
@@ -184,7 +184,7 @@ release. Add a tool name to select part of the graph. For example, run
 
 ## 项目红线
 
-- **移动端红线**：`packages/presentation-react` 与 `apps/mobile` 不随桌面端 / Web 需求改动，除非用户明确授权。门禁 pathspec 必须写 **`apps/mobile`**（历史上一度写成不存在的 `apps/mobileapp` ⇒ `git status --porcelain -- <不存在路径>` 被 git 静默忽略、门禁恒 0，属验收口径漏洞；`guard:gate-pathspec` 即为此设）。
+- **移动端已下线（2026-12-08，#434）**：`apps/mobile` 与 `packages/presentation-react` 已删除（git 历史可 revert 取回）。⛔ 不得新建移动端目录 / 包；门禁改为目录存在性反向断言（见「全范围门禁」⑤）。历史教训仍有效：**门禁 pathspec 必须指向真实路径**（曾写成不存在的 `apps/mobileapp` ⇒ git 静默忽略 ⇒ 门禁恒 0；`guard:gate-pathspec` 即为此设）。
 - **服务端契约**（如分页稳定排序）不得为展示层需求擅动。
 - **流程：GitHub flow** —— 一个需求 = 一个 **Issue** + 一条分支 `feat/<issue-id>-<slug>` + 一个 **PR**（**squash 合并**，main 上 1 条 = 1 需求）；**`main` 为始终可发布的主干**；合并由实现方在 PR 上执行，tag 指向 main 的合并提交；Issue 只放 TL;DR / AC / 优先级 / `docs/` 指针（**正文权威在 docs，禁双源**）。
 - **文档与台账随任务 PR**：PRD 定稿 / 报告 / ADR / `docs/tasks-state.md` / 索引 / release notes 与实现同属**一条** PR —— **禁为文档单开 PR**、禁任务期文档独立直落 main（例外仅立项摘要三条件）。**唯一例外**：历史积压追平的 baseline 合并可用一次 **merge commit**（须登记白名单），其后严格 squash。

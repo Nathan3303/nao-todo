@@ -3,7 +3,7 @@
  *
  * 需求（用户）：① 开始/结束时间**移到名称末尾**（宽度随文本、可溢出隐藏）
  *              ② **移除编辑按钮** ③ 脱离父任务按钮**移到名称末尾**、不再单独一列
- * 范围：**仅 web/desktop**（移动端 `presentation-react` 不动）
+ * 范围：**仅 web/desktop**（移动端已下线，见 #434）
  * 权威口径：`docs/prds/2026-09-11-subtask-row-layout.md`（AC①…⑧）
  *           + `docs/adr/2026-09-11-task-02-subtask-row-layout.md`（§3 布局判据、§4 交互/可达性）
  *

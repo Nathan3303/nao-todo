@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vite-plus/test'
  * - 棘轮（既有文件，冻结值 61 / 5）只负责「不变多」，**常量由 rd-fe 在清偿时下调**（本文件不改它）；
  * - 本文件断言**目标值本身**：清偿完成后必须真的为 **0**（棘轮停了但没清干净 ⇒ 本文件红）。
  *
- * 判据（只扫**非测试**源码；排除移动端红线 `apps/mobile` / `packages/presentation-react`）：
+ * 判据（只扫**非测试**源码）：
  * - `packages/infrastructure/src/persistence-go/**`：内联 `` `Bearer ${…}` `` = **0** 处
  *   （改用 `buildAuthHeaders(...)` 或请求器统一注入）；
  * - `packages/shared/requester/**`（**`auth-headers.ts` 唯一实现处**、**`lynx.ts` 例外** 之外）= **0** 处；
@@ -44,7 +44,7 @@ const SKIP_DIRS = new Set([
     'coverage',
     '.pi'
 ])
-const SKIP_PATHS = ['apps/mobile', 'packages/presentation-react']
+const SKIP_PATHS: string[] = []
 const SOURCE_EXT = ['.ts', '.vue']
 
 /** `Bearer` 拼接在 `shared/requester` 内的合法出现处 */

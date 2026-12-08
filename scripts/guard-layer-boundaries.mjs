@@ -44,9 +44,6 @@
  * 五、额外面（不走白名单，零容忍）
  *  - `packages/presentation` / `packages/presentation-identity`：禁引 `@nao-todo/infrastructure`（类型与值都算）；
  *  - `packages/domain-*`：禁引 `@nao-todo/infrastructure` / `@nao-todo/presentation`（含子路径，类型与值都算 · AC5）；
- *  - ⛔ `packages/presentation-react` 与 `apps/mobile` **不在本守卫面**（移动端红线：其
- *    `@nao-todo/infrastructure/src/*` 深路径为既有决策，由 `guard:mobile-imports` 单独守护，
- *    改动需用户授权）。
  *
  * 六、行号口径：一律取**说明符所在行**（`from` 那行）；`.vue` 按 `<script>` 块偏移换成文件真实行号。
  *
@@ -77,9 +74,6 @@ export const ZERO_TOLERANCE_ROOTS = ['packages/presentation', 'packages/presenta
 /** 领域层前缀 + 其禁用说明符（类型与值都算 · AC5） */
 export const DOMAIN_PREFIX = 'packages/domain-'
 export const DOMAIN_FORBIDDEN = ['@nao-todo/infrastructure', '@nao-todo/presentation']
-/** 移动端红线面（⛔ 本守卫不覆盖，见头注释第五节） */
-export const MOBILE_REDLINE_ROOTS = ['packages/presentation-react', 'apps/mobile']
-
 export const SOURCE_EXTS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.vue']
 const IGNORE_DIRS = new Set([
     'node_modules',

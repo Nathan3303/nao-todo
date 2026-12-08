@@ -39,7 +39,7 @@ import { describe, expect, it } from 'vite-plus/test'
  *   不得含 `.clearAuthData(`，且必须引用单点（`session-end` 或 `auth-expiry`）。
  *
  * 扫描范围排除：`node_modules` / `dist` / `out` / `.git` / `.codegraph` / `coverage` /
- * `__tests__` / `*.test.*` / `*.spec.*`，以及**移动端红线** `apps/mobile` / `packages/presentation-react`
+ * `__tests__` / `*.test.*` / `*.spec.*`
  * （R6/AC10：零改动，不参与本批判据）。
  *
  * 状态：**红**（`session-end.ts` 未创建；`AppRoot.vue` 仍自行清理；sync 仍拼 `Bearer null`）。
@@ -68,7 +68,7 @@ const SKIP_DIRS = new Set([
     'coverage',
     '.pi'
 ])
-const SKIP_PATHS = ['apps/mobile', 'packages/presentation-react']
+const SKIP_PATHS: string[] = []
 const SOURCE_EXT = ['.ts', '.vue']
 
 /**

@@ -38,7 +38,7 @@ const SKIP_DIRS = new Set([
     '__tests__',
     '.pi'
 ])
-const SKIP_PATHS = ['apps/mobile', 'packages/presentation-react']
+const SKIP_PATHS: string[] = []
 const SOURCE_EXT = ['.ts', '.vue']
 
 const isSkippedPath = (path: string): boolean =>

@@ -487,12 +487,7 @@ describe('T549 口径守卫（断点 / 视口单位 / 红线 / 详情复用）',
         expect(offenders).toEqual([])
     })
 
-    it('红线：记录页不得引入移动端专属包（presentation-react / apps/mobile）', () => {
-        const offenders = Object.entries(modules)
-            .filter(([, source]) => /presentation-react|apps\/mobile/.test(source))
-            .map(([key]) => key)
-        expect(offenders).toEqual([])
-    })
+    // #434：移动端两目录已删除，原「不得引移动端专属包」断言失去对象，随红线一并退场。
 
     it('R5：详情沿用既有面板（record 透传 selectedRecord，不新增交互形态）', () => {
         const template = templateOf('index.vue')

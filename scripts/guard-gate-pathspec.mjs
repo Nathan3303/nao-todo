@@ -1,7 +1,7 @@
 /**
  * 门禁 pathspec 存在性守卫
  * @description 防「门禁命令里的 pathspec 不存在 ⇒ git 对不存在 pathspec 静默忽略 ⇒
- * 门禁恒为 0（空转）」这一类验收口径漏洞（本项目曾把 apps/mobile 误写为 apps/mobileapp）。
+ * 门禁恒为 0（空转）」这一类验收口径漏洞（本项目曾把目录名误写、门禁 pathspec 实际不存在）。
  *  1. 解析 AGENTS.md「全范围门禁」条目内的 `git status ... -- <pathspec...>` 命令，
  *     断言每个 pathspec（含 glob 的静态前缀）在仓库中确实存在；
  *  2. 同样扫描 .agents/**\/*.md（角色卡 / 核对清单 / 公共规范）中的同类命令；
