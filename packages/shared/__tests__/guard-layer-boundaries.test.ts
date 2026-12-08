@@ -451,6 +451,53 @@ describe('#423 收敛解：`)` / `]` / 标识符后的 `/` 纳入正则候选', 
     })
 })
 
+describe('#426 G1 缺口：正则候选位置紧跟的注释必须被掩码', () => {
+    const KERNEL_DEEP = '@nao-todo/kernel/src/golang'
+    const KERNEL_COMMENT_IMPORT = `import x from '${KERNEL_DEEP}'`
+    const INFRA_LOCAL_SPEC = '@nao-todo/infrastructure/src/persistence-local/session/local-session'
+    const INFRA_LOCAL = `import { localSession } from '${INFRA_LOCAL_SPEC}'`
+
+    it('① `if (s) // …` 行注释被掩码（注释里的 import 消失）', () => {
+        const source = `if (s) // ${KERNEL_COMMENT_IMPORT}\nexport const ok = 1\n`
+        expect(collectModuleUsages(stripComments(source))).toEqual([])
+    })
+
+    it('② `throw // …` 行注释被掩码（同一正则候选前导）', () => {
+        const source = `throw // ${KERNEL_COMMENT_IMPORT}\n`
+        expect(collectModuleUsages(stripComments(source))).toEqual([])
+    })
+
+    it('③ `if (s) /* … */` 块注释被掩码', () => {
+        const source = `if (s) /* ${KERNEL_COMMENT_IMPORT} */\nexport const ok = 1\n`
+        expect(collectModuleUsages(stripComments(source))).toEqual([])
+    })
+
+    it('④ 正向保真：#423 原例仍按正则处理（不回退）', () => {
+        for (const first of ['if (s) /[a/*]/.test(s)', 'throw /[a/*]/']) {
+            const source = [first, INFRA_LOCAL, ''].join('\n')
+            expect(
+                collectModuleUsages(stripComments(source)).map((usage) => usage.specifier)
+            ).toEqual([INFRA_LOCAL_SPEC])
+        }
+    })
+
+    it('⑤ `if (s) // …` 之后的真实越界 import 仍红（未吞后续代码）', () => {
+        const source = ['if (s) // 说明', INFRA_LOCAL, ''].join('\n')
+        expect(collectModuleUsages(stripComments(source)).map((usage) => usage.specifier)).toEqual([
+            INFRA_LOCAL_SPEC
+        ])
+        const root = makeRoot({
+            config: BASE_CONFIG,
+            files: { ...BASE_FILES, 'apps/web/src/after-line-comment.ts': source }
+        })
+        const result = run(root)
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain(
+            '新增越界：apps/web/src/after-line-comment.ts'
+        )
+    })
+})
+
 describe('readBaseBaseline 四态（F3 顺带：reader 自身必须有夹具）', () => {
     /** 造一个有 git 历史的临时仓 */
     const makeGitRoot = (files: Record<string, string>) => {

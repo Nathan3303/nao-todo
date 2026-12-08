@@ -4,9 +4,9 @@
  * 口径（P0 已定，勿改；见 `guard-layer-boundaries.mjs` 头注释 M4 / F2）：
  *  1. **掩码**而非删除：注释字符换成等量空格，换行原样保留 ⇒ 行号 / 列号零偏移；
  *  2. 字符串 / 模板字面量原样保留（内部 `/*`、`*\/` 不当注释）；
- *  3. `/` 三义消歧：正则字面量 / 除号 / 注释。前一「有效 token」在
- *     `REGEX_PREFIX_TOKENS` 内，或 `)` 前关键词为 `if`/`while`/`for`/`with`、或
- *     `]` 紧跟该类关键词组闭合时，才尝试按正则读；读不出收尾 `/`（如遇到换行）⇒ 按普通字符处理；
+ *  3. `/` 三义消歧：**注释起点优先**（`//` / `/*` 永不进正则态），其余看前一「有效 token」
+ *     是否在 `REGEX_PREFIX_TOKENS` 内，或 `)` 前关键词为 `if`/`while`/`for`/`with`、或
+ *     `]` 紧跟该类关键词组闭合；读不出收尾 `/`（如遇到换行）⇒ 按普通字符处理；
  *  4. **未闭合 `/*` 不当注释**，原样保留（否则后续真实 import 会被吞成恒绿，F2）。
  *
  * 以前 `guard-layer-boundaries` / `guard-barrel-imports` / `guard-mobile-imports` 各写一份，
@@ -178,9 +178,13 @@ export const stripComments = (src) => {
             i += 1
             continue
         }
-        // `/`：正则字面量 / 除号 / 注释 三义消歧
+        // `/`：正则字面量 / 除号 / 注释 三义消歧。⛔ 先排除注释起点：`if (s) // …` /
+        // `throw // …` / `if (s) /* … */` 中 `/` 虽在正则候选位置，但 `//`、`/*` 是注释不是
+        // 「空正则」（JS 里 `//` 必为行注释）⇒ 否则注释正文会被当代码（G1 缺口）。
         if (
             c === '/' &&
+            src[i + 1] !== '/' &&
+            src[i + 1] !== '*' &&
             (REGEX_PREFIX_TOKENS.has(prevToken) ||
                 (prevToken === ')' && lastGroupKeyword !== '') ||
                 (prevToken === ']' && afterGroup))
