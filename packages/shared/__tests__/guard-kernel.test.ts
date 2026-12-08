@@ -230,6 +230,52 @@ describe('F1：深路径四形态（from / 动态 / 副作用 / require）', () 
     })
 })
 
+describe('#426 G1：注释里的深路径说明文字不得误红（先掩码注释）', () => {
+    it('collectSpecifiers 不把注释里的 import 当真实说明符', () => {
+        const source = [
+            "// import { Go } from '@nao-todo/kernel/src/golang'",
+            "/* export * from '@nao-todo/kernel/src/golang' */",
+            "import type { Pagination } from '@nao-todo/kernel'",
+            ''
+        ].join('\n')
+        expect(collectSpecifiers(source).map((item) => item.specifier)).toEqual([
+            '@nao-todo/kernel'
+        ])
+    })
+
+    it('仓扫：只有注释里的深路径 ⇒ 绿（不命中）', () => {
+        const root = makeRoot({
+            kernelFiles: SMALL_KERNEL,
+            otherFiles: {
+                'apps/web/src/comment-only.ts':
+                    "// import { Go } from '@nao-todo/kernel/src/golang'\n/* import('@nao-todo/kernel/src/golang') */\nexport const ok = 1\n"
+            }
+        })
+        expect(runKernelGuard({ root }).violations).toEqual([])
+    })
+
+    it('真实越界与注释共存 ⇒ 仍红（掩码不得吞掉后续代码）', () => {
+        const root = makeRoot({
+            kernelFiles: SMALL_KERNEL,
+            otherFiles: {
+                'apps/web/src/mixed.ts': [
+                    "// import { Go } from '@nao-todo/kernel/src/golang'",
+                    "import type { Pagination } from '@nao-todo/kernel/src/pagination'",
+                    ''
+                ].join('\n')
+            }
+        })
+        const result = runKernelGuard({ root })
+        expect(result.ok).toBe(false)
+        expect(result.violations.join('\n')).toContain('kernel 禁深路径导入：apps/web/src/mixed.ts')
+    })
+
+    it('空扫描（0 个源文件）⇒ 红（不得空转）= 不幽墨地假绿', () => {
+        const root = makeRoot({ kernelPkg: KERNEL_PKG })
+        expect(runKernelGuard({ root }).violations.join('\n')).toContain('0 个源文件')
+    })
+})
+
 describe('F2：shared 再导出 kernel 的四形态（`export *` / `* as ns` / `{…}` / `type {…}`）', () => {
     const cases: [string, string][] = [
         ['export *', "export * from '@nao-todo/kernel'\r\n"],

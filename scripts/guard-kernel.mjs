@@ -25,6 +25,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, posix, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+import { stripComments } from './lib/strip-comments.mjs'
 
 export const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 export const KERNEL_DIR = 'packages/kernel'
@@ -97,12 +98,15 @@ export const walkSources = (root, rel) => {
  * 提取源码里的全部**模块说明符**（四种形态，F1）
  * @description `from '…'` / 动态 `import('…')` / 副作用 `import '…'` / `require('…')`。
  *              只认 `from` 会给「动态导入/副作用导入/require」留绕过面（QA T849 实测）。
+ *              **先掩码注释**（Issue #426 G1）：注释里的 `import { Go } from '@nao-todo/kernel/src/golang'`
+ *              是说明文字，不是真实依赖；不剥即误红。掩码长度不变 ⇒ `index` 仍可直接对回原文。
  * @param {string} source
  * @returns {{ specifier: string, index: number }[]}
  */
 export const collectSpecifiers = (source) => {
     /** @type {{ specifier: string, index: number }[]} */
     const out = []
+    const code = stripComments(source)
     /** @type {RegExp[]} */
     const patterns = [
         /\bfrom\s*(['"])([^'"]+)\1/g,
@@ -111,7 +115,7 @@ export const collectSpecifiers = (source) => {
         /\brequire\s*\(\s*(['"])([^'"]+)\1\s*\)/g
     ]
     for (const re of patterns) {
-        for (const match of source.matchAll(re)) {
+        for (const match of code.matchAll(re)) {
             out.push({ specifier: match[2], index: match.index ?? 0 })
         }
     }
