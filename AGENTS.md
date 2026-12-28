@@ -182,6 +182,10 @@ release. Add a tool name to select part of the graph. For example, run
 - **分工口径**：本地 dev ↔ 本地后端（测试数据，可随便点）；Vercel 预览 ↔ 生产 API（只读观感复核）。⛔ 不用 Vercel 分支预览做走查（受 Vercel Authentication 保护，302 登录墙）。
 - **验证分工**：可自动化、可复现、可给数字的部分（单元 / 集成 / 探针 / 变异 / 失败演练）写测试；**视觉 / UI / 真机走查由用户本人执行**（打包后桌面端观感、交互手感、Toast、多端一致性）⇒ 交接时给**可勾选的验证清单**，由用户勾选回报。
 
+## 产品交接
+
+- 产品定位 / 目标 / 方向：`.nao-fleet/product.md`（单一权威，只留指针不复制正文）；联动仓记录：`.nao-fleet/collaborations.yaml`。
+
 ## 项目红线
 
 - **移动端已下线（2026-12-08，#434）**：`apps/mobile` 与 `packages/presentation-react` 已删除（git 历史可 revert 取回）。⛔ 不得新建移动端目录 / 包；门禁改为目录存在性反向断言（见「全范围门禁」⑤）。历史教训仍有效：**门禁 pathspec 必须指向真实路径**（曾写成不存在的 `apps/mobileapp` ⇒ git 静默忽略 ⇒ 门禁恒 0；`guard:gate-pathspec` 即为此设）。

@@ -79,7 +79,7 @@ export const useConflictUx = (): ConflictUx => {
     const currentUserId = (): string => sessionPort.currentUserId() ?? ''
 
     /** 标题解析的并发令牌（刷新重入时丢弃旧结果，避免串台） */
-    let titleRun = 0
+    const titleRunState = { value: 0 }
 
     /**
      * 解析左栏标题（DEF-134）
@@ -92,7 +92,7 @@ export const useConflictUx = (): ConflictUx => {
         const resolved = await collectConflictTitles(list, {
             getCurrent: (table, entityId) => conflictPort.currentEntity(table, entityId)
         })
-        if (run !== titleRun) return
+        if (run !== titleRunState.value) return
         titles.value = resolved
     }
 
@@ -112,8 +112,8 @@ export const useConflictUx = (): ConflictUx => {
             items.value = result.items
             folded.value = result.folded
             foldedReason.value = result.foldedReason
-            titleRun += 1
-            void resolveTitles(result.items, titleRun)
+            titleRunState.value += 1
+            void resolveTitles(result.items, titleRunState.value)
         } catch (err) {
             error.value = err instanceof Error ? err.message : String(err)
         } finally {

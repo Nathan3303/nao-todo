@@ -78,6 +78,14 @@ const useCalendarMonthly = (laneLimit?: Ref<number>) => {
     const monthIndex = ref<number>(dayjs().month()) // 0-based
     const selectedKey = ref<string>(todayDateKey())
 
+    // @method 将锚点年月同步到指定日期
+    const syncAnchorMonth = (dateKey: string): void => {
+        const anchor = dayjs(dateKey)
+        if (!anchor.isValid()) return
+        year.value = anchor.year()
+        monthIndex.value = anchor.month()
+    }
+
     // @computed 当前月标题
     const monthTitle = computed(() => `${year.value} 年 ${monthIndex.value + 1} 月`)
 
@@ -259,6 +267,11 @@ const useCalendarMonthly = (laneLimit?: Ref<number>) => {
         showTaskDetails(taskId)
     }
 
+    // @method 显示已完成（清除「隐藏已完成」筛选）
+    const showCompleted = (): void => {
+        hideCompleted.value = false
+    }
+
     // @returns
     return {
         loading,
@@ -313,6 +326,8 @@ const useCalendarMonthly = (laneLimit?: Ref<number>) => {
         selectedProjectIds,
         selectedTagIds,
         hideCompleted,
+        showCompleted,
+        syncAnchorMonth,
         clearFilter
     }
 }

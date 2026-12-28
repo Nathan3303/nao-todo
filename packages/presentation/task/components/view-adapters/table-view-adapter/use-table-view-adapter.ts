@@ -37,7 +37,9 @@ const useTableViewAdapter = (props: TableViewAdapterProps) => {
      * @param page 页码
      */
     const handleUpdatePage = (page: number) => {
-        taskLoader.states.pagination.page = page
+        taskLoader.update((states) => {
+            states.pagination.page = page
+        })
         taskLoader.loadAndReplace()
     }
 
@@ -47,7 +49,9 @@ const useTableViewAdapter = (props: TableViewAdapterProps) => {
      * @param limit 每页显示数量
      */
     const handleUpdatePerPage = (limit: number) => {
-        taskLoader.states.pagination.limit = limit
+        taskLoader.update((states) => {
+            states.pagination.limit = limit
+        })
         handleUpdatePage(1)
     }
 
@@ -57,8 +61,10 @@ const useTableViewAdapter = (props: TableViewAdapterProps) => {
      * @param taskId 任务 ID
      */
     const addNewTaskId = (taskId: string) => {
-        taskLoader.states.taskIds.add(taskId)
-        taskLoader.states.pagination.total += 1
+        taskLoader.update((states) => {
+            states.taskIds.add(taskId)
+            states.pagination.total += 1
+        })
     }
 
     /**

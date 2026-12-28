@@ -1,0 +1,25 @@
+# 项目级运行配置（T648）—— 存在即生效；删除本文件 = 回到默认。
+# 优先级：CLI > 环境变量 > 本文件 > 包内默认。
+version: 1
+host: pi
+
+# 以下均为可选，按需取消注释：
+# roles:
+#   enabled: [pm, rd-be, qa]
+#   aliases:
+#     be: rd-be
+#   models:
+#     pm: deepseek-v4.1-flash
+# layout:
+#   start: [pm, rd-be]
+# runtime:
+#   ready_timeout_ms: 20000
+# docs:
+#   tasks_state: .nao-fleet/task-idx.md
+# worktree:
+#   setup: npm ci
+#   shared_dirs: [node_modules, data]
+#   include: [.env]
+# release:
+#   kind: auto          # auto | npm | tag | none | custom
+#   verify: "curl -fsS https://example.com/health"   # kind: custom 时必填

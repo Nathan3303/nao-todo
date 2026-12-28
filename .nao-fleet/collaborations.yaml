@@ -1,0 +1,6 @@
+version: 1
+repos:
+    - code: server
+      path: ../nao-todo-server
+      description: 'NaoTodo 待办任务平台的服务端仓库（Go；联动后端）'
+      default_branch: main

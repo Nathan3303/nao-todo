@@ -16,7 +16,9 @@ export const useParentTaskSelector = (props: TaskParentSelectorDialogProps) => {
         taskIds: [] as TaskViewObject['id'][]
     })
 
-    let onSelectCallback: ParentTaskSelectorPayload['onSelect'] | null = null
+    const selectCallback: { current: ParentTaskSelectorPayload['onSelect'] | null } = {
+        current: null
+    }
 
     // @state 候选任务列表（排除当前任务自身，并按关键字过滤）
     const tasks = computed(() => {
@@ -56,7 +58,7 @@ export const useParentTaskSelector = (props: TaskParentSelectorDialogProps) => {
         states.currentTaskId = payload.currentTaskId
         states.selectedTaskId = ''
         states.keyword = ''
-        onSelectCallback = payload.onSelect
+        selectCallback.current = payload.onSelect
         loadTasks()
     }
 
@@ -74,7 +76,7 @@ export const useParentTaskSelector = (props: TaskParentSelectorDialogProps) => {
      */
     const confirmSelect = () => {
         if (!states.selectedTaskId) return false
-        onSelectCallback?.(states.selectedTaskId)
+        selectCallback.current?.(states.selectedTaskId)
         return true
     }
 

@@ -20,20 +20,23 @@ export type AppHandlers = {
  */
 let appHandlers: AppHandlers | null = null
 
+const registerAppHandlers = (handlers: AppHandlers): AppHandlers => {
+    appHandlers = handlers
+    return handlers
+}
+
 export const useAppHandlers = (): AppHandlers => {
-    if (appHandlers === null) {
-        const subscriber = useSubscriber()
-        const projectsStore = useProjectsStore()
-        const tagsStore = useTagsStore()
-        const tasksStore = useTasksStore()
-        const projectUseCase = useProjectUseCase(projectsStore)
-        const tagUseCase = useTagUseCase(tagsStore)
-        const taskUseCase = useTaskUseCase(tasksStore)
-        appHandlers = {
-            projectHandler: new ProjectHandler(projectUseCase, projectsStore, subscriber),
-            tagHandler: new TagHandler(tagUseCase, tagsStore, subscriber),
-            taskHandler: new TaskHandler(taskUseCase, subscriber)
-        }
-    }
-    return appHandlers
+    if (appHandlers !== null) return appHandlers
+    const subscriber = useSubscriber()
+    const projectsStore = useProjectsStore()
+    const tagsStore = useTagsStore()
+    const tasksStore = useTasksStore()
+    const projectUseCase = useProjectUseCase(projectsStore)
+    const tagUseCase = useTagUseCase(tagsStore)
+    const taskUseCase = useTaskUseCase(tasksStore)
+    return registerAppHandlers({
+        projectHandler: new ProjectHandler(projectUseCase, projectsStore, subscriber),
+        tagHandler: new TagHandler(tagUseCase, tagsStore, subscriber),
+        taskHandler: new TaskHandler(taskUseCase, subscriber)
+    })
 }

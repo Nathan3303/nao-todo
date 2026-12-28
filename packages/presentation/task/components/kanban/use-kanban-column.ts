@@ -87,12 +87,16 @@ const useKanbanColumn = (props: TaskKanbanColumnProps, context: TaskKanbanContex
      */
     const loadFirstPage = async (options: KanbanColumnResetOptions = {}) => {
         needsRefill.value = false
-        loader.states.pagination.page = 1
+        loader.update((states) => {
+            states.pagination.page = 1
+        })
         if (queryOptions.value === null) {
-            loader.states.taskIds = new Set<TaskViewObject['id']>()
-            loader.states.pagination.total = 0
-            loader.states.error = ''
-            loader.states.loading = false
+            loader.update((states) => {
+                states.taskIds = new Set<TaskViewObject['id']>()
+                states.pagination.total = 0
+                states.error = ''
+                states.loading = false
+            })
             loadedOnce.value = true
             return
         }
@@ -115,7 +119,9 @@ const useKanbanColumn = (props: TaskKanbanColumnProps, context: TaskKanbanContex
             return
         }
         if (isDone.value) return
-        loader.states.pagination.page += 1
+        loader.update((states) => {
+            states.pagination.page += 1
+        })
         await loader.loadAndPush(options)
     }
 
@@ -125,8 +131,10 @@ const useKanbanColumn = (props: TaskKanbanColumnProps, context: TaskKanbanContex
      */
     const insertTask = (taskId: TaskViewObject['id']) => {
         if (loader.states.taskIds.has(taskId)) return
-        loader.states.taskIds = new Set([taskId, ...loader.states.taskIds])
-        loader.states.pagination.total += 1
+        loader.update((states) => {
+            states.taskIds = new Set([taskId, ...states.taskIds])
+            states.pagination.total += 1
+        })
     }
 
     /**
@@ -135,8 +143,10 @@ const useKanbanColumn = (props: TaskKanbanColumnProps, context: TaskKanbanContex
      */
     const removeTask = (taskId: TaskViewObject['id']) => {
         const wasLoaded = loader.states.taskIds.has(taskId)
-        loader.states.taskIds.delete(taskId)
-        loader.states.pagination.total = Math.max(0, loader.states.pagination.total - 1)
+        loader.update((states) => {
+            states.taskIds.delete(taskId)
+            states.pagination.total = Math.max(0, states.pagination.total - 1)
+        })
         if (wasLoaded) needsRefill.value = true
     }
 

@@ -69,6 +69,7 @@ export const useCalendarHost = (options?: {
         goToToday,
         year,
         monthIndex,
+        syncAnchorMonth,
         jumpToMonth,
         jumpToWeekOfMonthFirst,
         getDayTasks,
@@ -95,6 +96,7 @@ export const useCalendarHost = (options?: {
         selectedProjectIds,
         selectedTagIds,
         hideCompleted,
+        showCompleted,
         clearFilter,
         goPrevDay,
         goNextDay,
@@ -133,14 +135,17 @@ export const useCalendarHost = (options?: {
     // @states 当日面板 / 未安排抽屉（结果态：宿主唯一）
     const dayDrawerDate = ref('')
     const dayDrawerOpen = ref(false)
+    const setRefValue = <T>(target: { value: T }, value: T): void => {
+        target.value = value
+    }
     const dayTasks = computed(() => (dayDrawerDate.value ? getDayTasks(dayDrawerDate.value) : []))
     const unscheduledOpen = ref(false)
 
     // @method 打开某日面板（同时选中该日）
     const openDay = (dateKey: string) => {
         selectDate(dateKey)
-        dayDrawerDate.value = dateKey
-        dayDrawerOpen.value = true
+        setRefValue(dayDrawerDate, dateKey)
+        setRefValue(dayDrawerOpen, true)
     }
     const openTaskFromPanel = (taskId: TaskViewObject['id']) => {
         openTaskDetails(taskId)
@@ -149,18 +154,11 @@ export const useCalendarHost = (options?: {
     const showWeekOf = (dateKey: string) => {
         selectDate(dateKey)
         toWeek()
-        dayDrawerOpen.value = false
+        setRefValue(dayDrawerOpen, false)
     }
 
-    // @method 锚点月同步：切回月视图前把月定位到选中日所在月
-    const syncAnchorMonth = () => {
-        const anchor = dayjs(selectedKey.value)
-        if (!anchor.isValid()) return
-        year.value = anchor.year()
-        monthIndex.value = anchor.month()
-    }
     const goToMonthView = () => {
-        syncAnchorMonth()
+        syncAnchorMonth(selectedKey.value)
         toMonth()
     }
     const goToWeekView = () => toWeek()
@@ -324,6 +322,8 @@ export const useCalendarHost = (options?: {
         selectedProjectIds,
         selectedTagIds,
         hideCompleted,
+        showCompleted,
+        syncAnchorMonth,
         clearFilter,
         laneLimit,
         drag,
@@ -348,7 +348,7 @@ export const useCalendarHost = (options?: {
         filterActive,
         hideCompleted,
         onClearFilter: clearFilter,
-        onShowCompleted: () => (hideCompleted.value = false),
+        onShowCompleted: showCompleted,
         onOpenDay: openDay,
         onOpenTask: openTaskFromPanel,
         onGoMonth: goToMonthView,
@@ -401,7 +401,7 @@ export const useCalendarHost = (options?: {
         filterActive,
         hideCompleted,
         onClearFilter: clearFilter,
-        onShowCompleted: () => (hideCompleted.value = false),
+        onShowCompleted: showCompleted,
         unscheduledCount: computed(() => unscheduledTasks.value.length),
         unscheduledDisabled: unscheduledBtnDisabled
     })

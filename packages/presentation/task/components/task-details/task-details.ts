@@ -11,6 +11,10 @@ import useComments from './use-comments'
 import useSubTasks from './use-subtasks'
 import useTaskViewObject from './use-task-view-object'
 
+const incrementValue = (target: { value: number }) => {
+    target.value += 1
+}
+
 const useTaskDetails = () => {
     // @viewContext TaskDetailsPre context
     const {
@@ -40,6 +44,7 @@ const useTaskDetails = () => {
         task,
         loading,
         error,
+        clearError,
         getTaskDetails,
         beginEdit,
         updateTaskDetails: rawUpdateTaskDetails,
@@ -120,7 +125,7 @@ const useTaskDetails = () => {
      * @param taskId 任务 ID
      */
     const initialize = async (taskId?: TaskViewObject['id']) => {
-        error.value = ''
+        clearError()
         // 1. 判断任务 ID
         await getTaskDetails(taskId) // 必须获取，才能知道是否为空
         if (!taskId) return
@@ -149,8 +154,8 @@ const useTaskDetails = () => {
      * 重新渲染任务详情中的结束日期样式，通过 key 的变化来触发组件的重新渲染，判断条件为结束日期。
      */
     const refreshKey = ref(1)
-    const { run: startRefreshKeyIncrement, stop: stopRefreshKeyIncrement } = useMinuteTask(
-        () => (refreshKey.value += 1)
+    const { run: startRefreshKeyIncrement, stop: stopRefreshKeyIncrement } = useMinuteTask(() =>
+        incrementValue(refreshKey)
     )
 
     // @onmounted

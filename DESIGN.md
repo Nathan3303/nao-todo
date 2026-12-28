@@ -28,7 +28,7 @@
 - **已撤回**（2026-11-21 · T746/v4）：原「关于与更新」块的 30px 按钮例外**作废** —— v4 改用 `nue-button` 默认尺寸（组件原生档），按钮与行高均达标。
 - **新例外必须登记在此 + 写明理由与出处**，⛔ 禁止静默破线。
 
-## 4. 移动端视口与安全区不变量
+## 4. Web 移动浏览器视口与安全区不变量
 
 - **前提**：`apps/web/index.html` 的 viewport meta 必须含 `viewport-fit=cover`，否则 iOS Safari 下 `env(safe-area-inset-*)` 恒为 `0`、纯 CSS 方案空转。
 - **单一视口基**：`html`（`.nue-html`）用动态视口 `100dvh`；`body` / `#app` 一律 `100%`。⛔ **不得以裸静态视口单位作高度基**、⛔ **不得用含滚动条宽度的视口单位作宽度基**；不出现「父静态、子动态」混基（源级守卫 `apps/web/src/themes/__tests__/safe-area.test.ts`）。

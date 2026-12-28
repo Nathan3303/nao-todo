@@ -31,10 +31,12 @@ const formatClockTime = (remindAt: string | undefined): string => {
     return `${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
+const systemNowMs = (): number => Date.now()
+
 const useTaskReminder = (props: TaskReminderDialogProps) => {
     const { dialogManager, taskUseCase, onOpenTask, getProjectName, now } = props
     const tasksStore = useTasksStore()
-    const nowMs = (): number => (now ? now() : Date.now())
+    const nowMs = (): number => (now ? now() : systemNowMs())
 
     const queue = ref<TaskReminderEvent[]>([])
     const processedCount = ref(0)

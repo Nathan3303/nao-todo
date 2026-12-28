@@ -78,15 +78,19 @@ const useSubTasks = (
         currentParentTaskId.value = taskId
         taskDetailsStore.setSubTasksLoading(true)
         taskDetailsStore.setSubTasksError('')
-        subTaskLoader.states.taskIds.clear()
-        subTaskLoader.states.pagination.page = 1
-        subTaskLoader.states.isDone = false
-        subTaskLoader.states.disabled = false
+        subTaskLoader.update((states) => {
+            states.taskIds.clear()
+            states.pagination.page = 1
+            states.isDone = false
+            states.disabled = false
+        })
         const [taskIds, err] = await subTaskLoader.load({ parentTaskId: taskId })
         if (err !== null) {
             taskDetailsStore.setSubTasksError('子任务获取失败：' + unwrapError(err))
         } else if (taskIds) {
-            taskIds.forEach((id) => subTaskLoader.states.taskIds.add(id))
+            subTaskLoader.update((states) => {
+                taskIds.forEach((id) => states.taskIds.add(id))
+            })
         }
         taskDetailsStore.setSubTasksLoading(false)
     }
@@ -109,7 +113,11 @@ const useSubTasks = (
             }
             return
         }
-        if (taskIds) subTaskLoader.states.taskIds = new Set(taskIds)
+        if (taskIds) {
+            subTaskLoader.update((states) => {
+                states.taskIds = new Set(taskIds)
+            })
+        }
         // 刷新成功 ⇒ 清掉可能残留的阻塞错误（下轮成功自动消除，不刷屏）
         taskDetailsStore.setSubTasksError('')
     }
@@ -152,7 +160,7 @@ const useSubTasks = (
             notifyTaskError('task.createFailed', err)
             return err
         }
-        subTaskLoader.states.taskIds.add(task.id)
+        subTaskLoader.update((states) => states.taskIds.add(task.id))
         return null
     }
 
@@ -165,7 +173,7 @@ const useSubTasks = (
     const detachSubTask = async (subTaskId: TaskViewObject['id']): GoAsync<void> => {
         const err = await subTaskUseCase.update(subTaskId, { parentTaskId: '' })
         if (err !== null) return err
-        subTaskLoader.states.taskIds.delete(subTaskId)
+        subTaskLoader.update((states) => states.taskIds.delete(subTaskId))
         subscriber.emit('RefreshData')
         return null
     }

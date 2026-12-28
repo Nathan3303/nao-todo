@@ -8,9 +8,13 @@ import { useMinuteTask } from '@nao-todo/shared/hooks'
 
 export const TASK_LIST_CONTEXT_KEY = Symbol('TASK_LIST_CONTEXT_KEY')
 
+const incrementValue = (target: { value: number }) => {
+    target.value += 1
+}
+
 export const useTaskList = (props: TaskListProps, emit: TaskListEmits) => {
     // @hook Use multi select
-    const { selectRange, showMultiSelectPanel, clearMultiSelect, isInMultiSelectRange } =
+    const { showMultiSelectPanel, clearMultiSelect, isInMultiSelectRange, resetRange } =
         useMultiSelect(props, emit)
 
     // @computed 计算标签显示数量 - 用于响应式变化时变化标签显示个数
@@ -26,7 +30,7 @@ export const useTaskList = (props: TaskListProps, emit: TaskListEmits) => {
     // @method 显示待办详情
     const showTaskDetails = (taskId: TaskViewObject['id'], idx: number) => {
         // 恢复多选参数 - 取消多选
-        selectRange.original = selectRange.start = selectRange.end = idx
+        resetRange(idx)
         // 显示详情
         emit('showTaskDetails', taskId)
     }
@@ -61,8 +65,8 @@ export const useTaskList = (props: TaskListProps, emit: TaskListEmits) => {
 
     // @hook 刷新 key
     const refreshKey = ref(1)
-    const { run: startRefreshKeyIncrement, stop: stopRefreshKeyIncrement } = useMinuteTask(
-        () => (refreshKey.value += 1)
+    const { run: startRefreshKeyIncrement, stop: stopRefreshKeyIncrement } = useMinuteTask(() =>
+        incrementValue(refreshKey)
     )
 
     // @onmounted

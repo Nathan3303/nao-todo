@@ -31,6 +31,9 @@ const useTaskViewObject = (
     const task = ref<TaskDetailsViewObject | null>(null) /** 任务视图对象 */
     const loading = ref(false) /** 加载状态 */
     const error = ref('') /** 错误信息 */
+    const clearError = (): void => {
+        error.value = ''
+    }
 
     // @state 上次**已持久化**的 name/description（未保存的编辑**不得**推进它）
     // @description 详情面板 textarea 的 v-model 直接写入本地 task.value（未 @change 提交前），
@@ -313,6 +316,7 @@ const useTaskViewObject = (
         task,
         loading,
         error,
+        clearError,
         getTaskDetails,
         beginEdit,
         updateTaskDetails,
