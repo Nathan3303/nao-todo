@@ -1,6 +1,6 @@
 # NaoTodo 功能清单（FEATURES）
 
-> **对应版本**：`v1.22.4` · `main` = `11de420c`（2026-12-03）
+> **对应版本**：`v1.23.0` · `main` = `0c995193`（2026-12-28）
 > **用途**：给验收/对外介绍用的「当前版本到底能做什么」事实清单。**只写已在代码里存在的能力**；拿不准的进 §19。
 > **口径**：`✅ 可用` · `⚠️ 有条件可用（写清前提）` · `🚧 占位/未实现` · `❌ 当前版本不支持`。平台标记：**[Web]** 浏览器版 · **[桌面]** Electron 版。（**移动端已于 2026-12-08 整体下线**，Issue #434；`apps/mobile` 与 `packages/presentation-react` 已删除，本文档残留 `[移动]` 标记属历史记录。）
 > **证据口径**：来源 `apps/web/src/views|components`、`packages/*` 实现、`docs/prds/`、`docs/adr/`、缺陷池 `docs/reports/defect-pool.md`。本轮重盘依据 `docs/reports/2026-11-23-features-reaudit.md`（arch 只读审计，2026-11-23）。
