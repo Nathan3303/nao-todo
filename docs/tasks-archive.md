@@ -279,6 +279,27 @@
 - **未做（留 #426）**：静态守卫 6 类逃逸面整改。
 - **环境异常**：`git@github.com:22` 反复被对端关闭 ⇒ push/fetch 走 HTTPS 或重试。
 
+<a id="batch-434-426"></a>
+
+## 434/426 · remove-mobile-and-kernel-wrapup（已合并 `ed74ff05`）
+
+| 任务号  | 状态   | 持有者    | 卡点 | 分支                                 |
+| :------ | :----- | :-------- | :--- | :----------------------------------- |
+| 434/426 | 已合并 | rd-infra2 | —    | `chore/2026-12-08-remove-mobile-426` |
+
+- **`T878` arch 判定（done）**：`ViewObjectBase` **不进内核**（内核已 19/236，仅余 1 个导出额度，且 `Entity` 需 `dayjs`）⇒ 新建 **`packages/domain-base`**；条目 6 = 22 文件 → 18 清零 + 4 文件 5 条白名单（`query-options`×3 / `unwrap-go-error` / `credential-codes`，理由 = 共同下界），`session-renewal` + `checkin-window` 改 `CheckInWindowPort`（**必填**）；条目 3 原建议「尾换行断言」。
+- **条目 3 口径反转（PM 拍板 A，2026-12-08）**：RD 实测 kernel **8/8 无尾换行**，且根 `.editorconfig` `insert_final_newline=false` ⇒ oxfmt **主动删尾换行**，与「必须有 `\n`」硬冲突（`packages/kernel/.editorconfig` 不被识别）。改选 **A：`countLines` = `\n` 数 +（非空且无尾换行 ? 1 : 0）**，删该断言；基线 **236 → 244**（8 文件各 +1，仍 ≤250）。**arch 该条建议作废**，脚本头注释不得再宣称「等价 `wc -l`」。
+- **`T879` 删除完成（`e8eecafe`）**：117 文件 / +3539 / −15469；`apps/mobile` + `packages/presentation-react` 两目录消失，`guard:mobile-imports` 整条退场（脚本 + package 脚本 + CI 接线），`MOBILE_REDLINE_ROOTS` / `MOBILE_EXEMPT` / 5 处 `SKIP_PATHS`（清空为 `[]`，用例零删除）/ pomodoro「不得引移动端包」断言（删该条 + 注释）清理；lockfile −288 packages；`vp check` 0 error/1636 files；全仓 506 文件 / 4185 例 / 0 红；双构建 rc=0。
+- **`T880` QA 中间复验 = PASS + 4 缺陷**：D1 行尾（3 个 `.mjs` 被 CRLF→LF 整体重写；**更正**：真凶是 `task-01-subtask-inherit.mjs`，`day-view-hit.mjs` 本就 CR=0，QA 报告记错）· D2 README/FEATURES 仍写移动端存在 · D3 PM 把 `AGENTS.md` §9 误判为随移动端失效（`DESIGN.md` §4 约束的是 Web 移动浏览器，仍生效）· D4 `components:167` 校验已删文件 + `pnpm-workspace.yaml` override 理由指 `@lynx-js`。
+- **`T881` 四笔（`770c7420` / `d881ffba` / `095f8d4b` / `a6f5f082`）**：D1 CR 恢复（1367/1891/129 与 `origin/main` 相等，diff 各 1 行注释）· D4 override 注释校正 · 条目 5 新建 `packages/domain-base`（17 处 import / 5 包 dep；shared 侧删净；顺带补 `dayjs` 声明）· 条目 6 端口化 + `domainSharedDeep` 五条机械校验（未登记/失效/重复/增条各红）· 条目 3 `countLines` 改逻辑行数（`guard:kernel` 报 **8/244/19**，单行文件计 1 不计 0）。PM 文档（`AGENTS.md` / `DESIGN.md` / `README.md` / `FEATURES.md` / ADR 修订条）已随提交入库。
+- **`T882` qa 批末终验 = PASS**（报告 `docs/reports/2026-12-08-434-426-final-qa.md`）。
+- **原始派单**：2026-12-08 用户「删除移动端吧，不要了，然后完成 #426」+ 二选一确认（两个目录都删 · `#426` 全做含条目 6）。开工卡 `docs/2026-12-08-remove-mobile-426/kickoff.md`。`#434` = 删 `apps/mobile` + `packages/presentation-react` 并清理守卫/豁免/CI/依赖/文档引用面；`#426` 余项 3/5/6（条目 4 改类名随移动端消失而作废）。
+- **✅ 已合并（2026-12-08，PR #435 → squash `ed74ff05`）**：`1f3e8e3f..origin/main` = 1 条、无 `wip()`、CI `check` + `test` 双绿、`CLEAN`、未用 `--admin`、远端分支已删；合并后 main run `48076791676` 双作业 success。
+- **关单**：`#434` CLOSED · `#426` CLOSED（六条终态见 Issue 评论：1/2 随 `3a8f332e`、3/5/6 本批、4 作废）。
+- **口径留痕**：`countLines` **236 → 244**（逻辑行）；内核仍 8/244/19；`domainSharedDeep` 5 条白名单。
+- **QA 误判更正**：`T880` 报 D1 时点的 `day-view-hit.mjs` 实际从未被改（CR=0），真实被改的是 `task-01-subtask-inherit.mjs`。
+- **网络**：本日全程 SSH 22 + HTTPS 直连不可用；可靠路径 = `http.curloptResolve` 钉 IP + token HTTPS（RD 侧执行），PM 侧 push 全失败由 RD 代推。
+
 <a id="batch-432-430"></a>
 
 ## 432/430 · boundary-lexer-and-converter（已合并 `1f3e8e3f`）

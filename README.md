@@ -11,7 +11,8 @@ NaoTodo 是一个待办任务管理平台，旨在为用户提供简洁高效的
 
 ## 🌐 站点地址
 
-- [NaoTodo](https://todo.nathanap.space/)
+- [NaoTodo](https://todo.nathanao.space/)
+- API 地址：`https://todobe.nathanao.space/api`
 
 ## 👨‍💻 开发者信息
 

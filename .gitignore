@@ -50,3 +50,4 @@ apps/desktop/stats.html
 
 # 机制迁移本地备份（BR4：不入库；回滚靠 git 历史 + 本地备份）
 .agents/.nao-obsolete/
+.nao-fleet/local/
