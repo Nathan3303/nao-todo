@@ -4,19 +4,19 @@
 
 ## PM 接续快照
 
-> - 当前阶段：T884 验收通过并归档台账（2026-12-28），待 RD 合并 PR #441；随后串行派发 T885
+> - 当前阶段：T884 已合并（main a3db8ae0）· T885 开工：arch 评审 + uiux 灰模 + QA 先行用例并行
 > - 当前 PRD：tasks/T884-search-enhance/prd.md（已验收）· tasks/T885-task-archive-entry/prd.md · tasks/T886-web-storage-persist/prd.md（待开工）
 > - 未决决策点：DEF-167 已拍（清零）；T884/T885 设计类灰模 / 上色口径待答（不答 = 先灰模）
 > - 待用户回答：无（设计类未答 ⇒ 按默认先灰模）
-> - 未派发队列：T885 · T886
-> - 下次唤醒条件：PR #441 合并回执 → 派发 T885（任务级归档）
+> - 未派发队列：T886
+> - 下次唤醒条件：T885 arch/uiux/QA 回执 → 灰模交用户确认 → 派 rd-fe
 > - 口头约束已落盘：域名定论已入 README + product.md（2026-12-28）
 
 ## Tasks
 
 # 示例：- T645 · 任务模型收敛 · 进行中 · pm · feat/645-task-model · tasks/T645-task-model/
 
-- T885 · 任务级独立归档入口 · 待开工 · pm · feat/438-task-archive-entry · tasks/T885-task-archive-entry
+- T885 · 任务级独立归档入口 · 进行中 · pm · feat/438-task-archive-entry · tasks/T885-task-archive-entry
 - T886 · Web 持久化存储 · 待开工 · pm · feat/439-web-storage-persist · tasks/T886-web-storage-persist
 
 ## Epics
