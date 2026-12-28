@@ -56,6 +56,7 @@ export type BatchOperation =
     | { kind: 'ungiveUp' }
     | { kind: 'delete' }
     | { kind: 'restore' }
+    | { kind: 'archive' }
 
 /**
  * 批量操作结果

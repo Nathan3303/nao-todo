@@ -2,6 +2,7 @@
 import { LoadingError } from '@nao-todo/shared/components/loading-error'
 import { assetUrl } from '@nao-todo/shared/utils/asset-url'
 import { t } from '@nao-todo/shared/locales'
+import { TaskArchivedBadge } from '@nao-todo/shared/components/task-archived-badge'
 import { computed, watch } from 'vue'
 import DetailsFooter from './footer/index.vue'
 import DetailsHeader from './header/index.vue'
@@ -54,9 +55,9 @@ watch(
             :data-archived="readOnly ? 'true' : 'false'"
         >
             <details-header @reload="initialize(taskId)" />
-            <!-- 只读提示（已归档）：说人话 + 图标/文字三重冗余之一（另两重 = 灰阶 + `data-archived`） -->
+            <!-- 只读提示（已归档）：徽标（图标 + 「已归档」+ 中性色）+ 可读说明 + 灰阶 + `data-archived` 三重冗余 -->
             <nue-div v-if="readOnly" class="tasks-details-view__readonly-hint" data-archived-hint>
-                <nue-icon name="archive" aria-hidden="true" />
+                <task-archived-badge :label="t('task.details.archivedBadge')" />
                 <span>{{ t('task.details.archivedReadOnly') }}</span>
             </nue-div>
             <nue-main>

@@ -823,6 +823,15 @@ const enUS: LocaleMessages = {
     'task.multiSelect.ungiveUp': 'Ungive Up',
     'task.multiSelect.batchSuccess': 'Batch succeeded: {count} item(s)',
     'task.multiSelect.batchFailed': 'Batch finished: {succeeded} succeeded, {failed} failed',
+    'task.multiSelect.archive': 'Archive',
+    'task.multiSelect.archiveConfirmTitle': 'Archive the selected tasks?',
+    'task.multiSelect.archiveConfirmContent':
+        'Selected tasks will be hidden from lists, boards, calendar, and default search. Turn on “Include archived” in Search to find them again.',
+    'task.multiSelect.archiveSuccess': 'Archived {count} item(s)',
+    'task.multiSelect.archivePartialSummary': 'Archived {succeeded}, {failed} failed',
+    'task.multiSelect.retryFailed': 'Retry failed',
+    'task.multiSelect.retrying': 'Retrying…',
+    'task.multiSelect.retryFailedAria': 'Retry failed items ({count})',
     'task.multiSelect.deleteConfirmTitle': 'Delete the selected tasks?',
     'task.multiSelect.deleteConfirmContent':
         '{n} task(s) will be deleted and can be restored from the trash.',

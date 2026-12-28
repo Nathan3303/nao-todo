@@ -61,6 +61,8 @@ export const useBatchExecutor = ({ handler, getTask }: BatchExecutorOptions) => 
                 return await handler.delete(taskId)
             case 'restore':
                 return await handler.restore(taskId)
+            case 'archive':
+                return await handler.archiveTask(taskId)
         }
     }
 
@@ -77,23 +79,34 @@ export const useBatchExecutor = ({ handler, getTask }: BatchExecutorOptions) => 
         isRunning.value = true
         const errors: BatchOpResult['errors'] = []
         let succeeded = 0
-        for (const taskId of taskIds) {
-            try {
-                const err = await executeOne(taskId, op)
-                if (err) {
-                    // T191：归档只读码的提示由守卫负责 ⇒ 汇总中用本地化提示替代原始码（不改失败计数）
-                    errors.push({
-                        taskId,
-                        message: isArchivedReadOnlyError(err)
-                            ? t('archive.readOnlyHint')
-                            : translateTaskError(err)
-                    })
-                } else succeeded++
-            } catch (error) {
-                errors.push({ taskId, message: translateTaskError(error as GoError) })
+        // T885：批量归档聚合刷新（整批仅 1 次 RefreshData；已归档任务幂等跳过不计成功/失败）
+        const supportsBatchArchive =
+            op.kind === 'archive' && typeof handler.beginBatchArchive === 'function'
+        if (supportsBatchArchive) handler.beginBatchArchive()
+        try {
+            for (const taskId of taskIds) {
+                if (op.kind === 'archive' && getTask(taskId)?.isArchived === true) continue
+                try {
+                    const err = await executeOne(taskId, op)
+                    if (err) {
+                        // T191：归档只读码的提示由守卫负责 ⇒ 汇总中用本地化提示替代原始码（不改失败计数）
+                        errors.push({
+                            taskId,
+                            message: isArchivedReadOnlyError(err)
+                                ? t('archive.readOnlyHint')
+                                : translateTaskError(err)
+                        })
+                    } else succeeded++
+                } catch (error) {
+                    errors.push({ taskId, message: translateTaskError(error as GoError) })
+                }
             }
+        } finally {
+            if (supportsBatchArchive && typeof handler.endBatchArchive === 'function') {
+                handler.endBatchArchive(succeeded > 0)
+            }
+            isRunning.value = false
         }
-        isRunning.value = false
         return { total: taskIds.length, succeeded, failed: errors.length, errors }
     }
 

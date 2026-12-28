@@ -141,10 +141,32 @@ export class TaskHandler {
         return null
     }
 
+    /** 批量归档深度（>0 时抑制逐条 RefreshData，由批次结束统一 emit 一次） */
+    private archiveBatchDepth = 0
+
+    /**
+     * 批量归档开始（T885 聚合刷新）
+     * @description 与 `endBatchArchive` 配对：期间 `archiveTask` 逐条执行但**不 emit**，
+     *              批次结束有任意成功时由 `endBatchArchive` 统一触发 **1 次** `RefreshData`。
+     */
+    beginBatchArchive(): void {
+        this.archiveBatchDepth += 1
+    }
+
+    /**
+     * 批量归档结束（T885 聚合刷新）
+     * @param anySucceeded 本批是否有成功项（无成功不刷新）
+     */
+    endBatchArchive(anySucceeded: boolean): void {
+        if (this.archiveBatchDepth > 0) this.archiveBatchDepth -= 1
+        if (this.archiveBatchDepth === 0 && anySucceeded) this.subscriber.emit('RefreshData')
+    }
+
     /**
      * 任务归档（单任务）
      * @description 归档成功后沿用**既有全量刷新事件**（`RefreshData`）让当前视图移除本任务
      *              （列表查询默认排除已归档，重新查询即不再返回）——`T768`。
+     *              批量归档期间由 `beginBatchArchive`/`endBatchArchive` 聚合为整批 1 次（`T885`）。
      * @param taskId 任务 ID
      * @returns 错误信息
      */
@@ -154,8 +176,8 @@ export class TaskHandler {
             this.notifyError('task.archiveFailed', archiveError)
             return archiveError
         }
-        // 视图移除：沿用既有全量刷新（不新增事件）
-        this.subscriber.emit('RefreshData')
+        // 视图移除：沿用既有全量刷新（不新增事件）；批内延迟到批次结束统一 1 次
+        if (this.archiveBatchDepth === 0) this.subscriber.emit('RefreshData')
         this.notifySuccess('task.archiveSuccess')
         return null
     }

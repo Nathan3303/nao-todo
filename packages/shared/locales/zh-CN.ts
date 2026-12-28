@@ -791,6 +791,15 @@ const zhCN: LocaleMessages = {
     'task.multiSelect.ungiveUp': '取消放弃',
     'task.multiSelect.batchSuccess': '批量操作成功：共 {count} 项',
     'task.multiSelect.batchFailed': '批量操作完成：成功 {succeeded} 项，失败 {failed} 项',
+    'task.multiSelect.archive': '归档',
+    'task.multiSelect.archiveConfirmTitle': '归档所选任务吗？',
+    'task.multiSelect.archiveConfirmContent':
+        '所选任务将从清单、看板、日历和默认搜索中隐藏，可在搜索中开启「包含已归档」找回。',
+    'task.multiSelect.archiveSuccess': '已归档 {count} 项',
+    'task.multiSelect.archivePartialSummary': '已归档 {succeeded} 项，{failed} 项失败',
+    'task.multiSelect.retryFailed': '重试失败项',
+    'task.multiSelect.retrying': '重试中…',
+    'task.multiSelect.retryFailedAria': '重试失败项，共 {count} 项',
     'task.multiSelect.deleteConfirmTitle': '确认删除所选任务吗？',
     'task.multiSelect.deleteConfirmContent':
         '将删除 {n} 个任务，删除后可在「已删除的待办」中恢复。',

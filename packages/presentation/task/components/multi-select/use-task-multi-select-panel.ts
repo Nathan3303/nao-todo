@@ -1,4 +1,4 @@
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { NueConfirm, NueMessage } from 'nue-ui'
 import { t } from '@nao-todo/shared/locales'
 import type { TaskViewObject } from '@nao-todo/domain-task'
@@ -40,6 +40,29 @@ export const useTaskMultiSelectPanel = (
 
     // @computed 是否禁用批量操作
     const actionsDisabled = computed(() => hasTrashedTask.value || executor.isRunning.value)
+
+    // @state T885：批量归档失败区（部分/全部失败时保留失败集以供「重试失败项」）
+    type ArchiveFailure = {
+        succeeded: number
+        failed: number
+        errors: BatchOpResult['errors']
+    }
+    const archiveFailure = ref<ArchiveFailure | null>(null)
+    const retryingArchive = ref(false)
+
+    /** 失败原因可读文案（有任务对象时带任务名，便于定位；不裸露内部错误码） */
+    const archiveErrorText = (error: BatchOpResult['errors'][number]): string => {
+        const name = tasksStore.getTask(error.taskId)?.name
+        return name ? `${name}：${error.message}` : error.message
+    }
+
+    // 选中范围变化 ⇒ 旧失败集失效（避免对已不相关的任务重试）
+    watch(
+        () => props.selectedIds.join('|'),
+        () => {
+            archiveFailure.value = null
+        }
+    )
 
     /**
      * 汇总提示
@@ -134,11 +157,75 @@ export const useTaskMultiSelectPanel = (
     // @method 取消放弃
     const handleUngiveUp = () => applyBatch({ kind: 'ungiveUp' })
 
+    /** 归档成功汇总（全部成功才清空选择；部分失败保留失败区供重试） */
+    const finishArchive = (result: BatchOpResult) => {
+        if (result.failed > 0) {
+            archiveFailure.value = {
+                succeeded: result.succeeded,
+                failed: result.failed,
+                errors: result.errors
+            }
+            return
+        }
+        archiveFailure.value = null
+        if (result.succeeded > 0) {
+            NueMessage.success(t('task.multiSelect.archiveSuccess', { count: result.succeeded }))
+        }
+        emit('cleared')
+    }
+
+    // @method 批量归档（T885：轻确认 + 部分失败区 + 聚合 1 次刷新）
+    const handleArchive = async () => {
+        if (actionsDisabled.value || retryingArchive.value) return
+        const [isByCancel] = await NueConfirm({
+            title: t('task.multiSelect.archiveConfirmTitle'),
+            content: t('task.multiSelect.archiveConfirmContent'),
+            confirmButtonText: t('dialog.confirmArchive'),
+            cancelButtonText: t('common.cancel')
+        })
+        if (isByCancel) return
+        archiveFailure.value = null
+        const result = await executor.run({ kind: 'archive' }, props.selectedIds)
+        finishArchive(result)
+    }
+
+    // @method 重试失败项（仅失败集；成功后移除失败区）
+    const retryArchiveFailed = async () => {
+        if (!archiveFailure.value || actionsDisabled.value || retryingArchive.value) return
+        const previous = archiveFailure.value
+        const failedIds = previous.errors.map((error) => error.taskId)
+        if (failedIds.length === 0) return
+        retryingArchive.value = true
+        try {
+            const result = await executor.run({ kind: 'archive' }, failedIds)
+            if (result.failed > 0) {
+                archiveFailure.value = {
+                    succeeded: previous.succeeded + result.succeeded,
+                    failed: result.failed,
+                    errors: result.errors
+                }
+                return
+            }
+            archiveFailure.value = null
+            if (result.succeeded > 0) {
+                NueMessage.success(
+                    t('task.multiSelect.archiveSuccess', { count: result.succeeded })
+                )
+            }
+            emit('cleared')
+        } finally {
+            retryingArchive.value = false
+        }
+    }
+
     return {
         executor,
         selectedTasks,
         hasTrashedTask,
         actionsDisabled,
+        archiveFailure,
+        retryingArchive,
+        archiveErrorText,
         handleSetState,
         handleSetPriority,
         handleSetEndAt,
@@ -148,6 +235,8 @@ export const useTaskMultiSelectPanel = (
         handleDelete,
         handleRestore,
         handleGiveUp,
-        handleUngiveUp
+        handleUngiveUp,
+        handleArchive,
+        retryArchiveFailed
     }
 }
