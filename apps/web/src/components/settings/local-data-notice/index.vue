@@ -6,9 +6,28 @@
  *              两端复用（desktop 经 `@` 别名复用本源码）。
  * @see docs/adr/2026-09-23-web-offline-local-first-and-security-posture.md（§4.5 / §4.2 / §4.4）
  */
+import { computed } from 'vue'
 import { t } from '@nao-todo/shared/locales'
+import { useStoragePersistence } from '@/hooks/use-storage-persistence'
 
 defineOptions({ name: 'SettingsLocalDataNotice' })
+
+// @state 本机存储持久化三态（Web 申请结果；桌面 stub applies=false 不渲染 Web 专属文案）
+const { applies, status } = useStoragePersistence()
+const persistenceText = computed(() => {
+    if (!applies) return ''
+    switch (status.value) {
+        case 'granted':
+            return t('settings.localData.storageRetention.granted')
+        case 'not-granted':
+            return t('settings.localData.storageRetention.notGranted')
+        case 'unsupported':
+            return t('settings.localData.storageRetention.unsupported')
+        case 'checking':
+        default:
+            return t('settings.localData.storageRetention.checking')
+    }
+})
 </script>
 
 <template>
@@ -41,6 +60,17 @@ defineOptions({ name: 'SettingsLocalDataNotice' })
             <li>
                 <nue-text size=".875rem" color="gray">
                     {{ t('settings.localData.endDifference') }}
+                </nue-text>
+            </li>
+            <!-- T886：Web 端存储持久化三态（桌面端 applies=false 不渲染） -->
+            <li v-if="persistenceText">
+                <nue-text
+                    size=".875rem"
+                    color="gray"
+                    data-storage-retention-status
+                    :data-status="status"
+                >
+                    {{ persistenceText }}
                 </nue-text>
             </li>
         </ul>

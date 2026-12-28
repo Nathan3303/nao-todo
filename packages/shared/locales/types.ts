@@ -330,6 +330,10 @@ export interface LocaleMessages {
     'settings.localData.boundary': string
     'settings.localData.eviction': string
     'settings.localData.endDifference': string
+    'settings.localData.storageRetention.checking': string
+    'settings.localData.storageRetention.granted': string
+    'settings.localData.storageRetention.notGranted': string
+    'settings.localData.storageRetention.unsupported': string
     // Settings · 4 类信息架构（T535）
     'settings.ia.navLabel': string
     'settings.ia.account.name': string
