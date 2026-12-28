@@ -4,19 +4,19 @@
 
 ## PM 接续快照
 
-> - 当前阶段：T885 验收通过并归档台账（2026-12-28），待 RD 合并 PR #442；随后串行派发 T886
-> - 当前 PRD：tasks/T885-task-archive-entry/prd.md（已验收）· tasks/T886-web-storage-persist/prd.md（待开工）
+> - 当前阶段：T885 已合并（main ab382d7c）· T886 开工（Web 持久化存储，非设计类）
+> - 当前 PRD：tasks/T886-web-storage-persist/prd.md（进行中）
 > - 未决决策点：DEF-167 已拍（清零）；T884/T885 设计类灰模 / 上色口径待答（不答 = 先灰模）
 > - 待用户回答：无（设计类未答 ⇒ 按默认先灰模）
-> - 未派发队列：T886
-> - 下次唤醒条件：PR #442 合并回执 → 派发 T886（Web 持久化存储）
+> - 未派发队列：无（T886 已开工，最后一个）
+> - 下次唤醒条件：QA 接缝/用例 → 派 rd-fe → QA 验收 → 合并
 > - 口头约束已落盘：域名定论已入 README + product.md（2026-12-28）
 
 ## Tasks
 
 # 示例：- T645 · 任务模型收敛 · 进行中 · pm · feat/645-task-model · tasks/T645-task-model/
 
-- T886 · Web 持久化存储 · 待开工 · pm · feat/439-web-storage-persist · tasks/T886-web-storage-persist
+- T886 · Web 持久化存储 · 进行中 · pm · feat/439-web-storage-persist · tasks/T886-web-storage-persist
 
 ## Epics
 
