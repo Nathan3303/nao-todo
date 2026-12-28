@@ -354,6 +354,13 @@ const enUS: LocaleMessages = {
         'The browser may evict: web local data is best-effort storage and may be cleared after long periods without interaction (e.g. Safari’s 7-day policy); you will then need to reconnect to sync again.',
     'settings.localData.endDifference':
         'Platform difference: web local data may be cleared automatically by the browser; desktop data does not expire automatically. Both clear local data when you sign out, after which you need to sign in again online.',
+    'settings.localData.storageRetention.checking': 'Checking durable storage status…',
+    'settings.localData.storageRetention.granted':
+        'Durable storage granted: the browser agreed to keep this app’s local data, though browser storage policies still apply.',
+    'settings.localData.storageRetention.notGranted':
+        'Durable storage not granted: the browser did not agree to keep this app’s local data long-term, so it may be cleared when space is low or after long inactivity.',
+    'settings.localData.storageRetention.unsupported':
+        'Not supported: this browser does not offer durable storage requests, so local data may be cleared by the browser.',
     // Settings · four-category IA (T535)
     'settings.ia.navLabel': 'Settings sections',
     'settings.ia.account.name': 'Account',

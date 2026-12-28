@@ -343,6 +343,13 @@ const zhCN: LocaleMessages = {
         '浏览器可能清除：web 端本地数据属于浏览器「尽力而为」存储，长时间无交互可能被清除（如 Safari 的 7 天策略），届时需要联网重新同步。',
     'settings.localData.endDifference':
         '两端差异：web 端本地数据可能被浏览器自动清除；桌面端不会自动过期。两端都会在你退出登录时清除本地数据，之后需要联网重新登录。',
+    'settings.localData.storageRetention.checking': '正在检查持久存储状态…',
+    'settings.localData.storageRetention.granted':
+        '已获持久存储：浏览器已同意为本应用保留本机数据，但仍可能受浏览器存储策略影响。',
+    'settings.localData.storageRetention.notGranted':
+        '未获持久存储：浏览器未同意长期保留本机数据，存储空间紧张或长时间未使用后可能被清除。',
+    'settings.localData.storageRetention.unsupported':
+        '不支持：当前浏览器未提供持久存储申请能力，本机数据可能被浏览器清除。',
     // Settings · 4 类信息架构（T535：账户 / 外观与语言 / 提醒 / 数据与关于）
     'settings.ia.navLabel': '设置分类',
     'settings.ia.account.name': '账户',
