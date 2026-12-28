@@ -16,10 +16,10 @@
 
 # 示例：- T645 · 任务模型收敛 · 进行中 · pm · feat/645-task-model · tasks/T645-task-model/
 
-- T883 · 清账批（DEF-167 清零 + 文档台账） · 待开工 · pm · chore/436-cleanup-def167 · tasks/T883-cleanup-def167/
-- T884 · 搜索增强（分页 / 时间筛选 / 排序） · 待开工 · pm · feat/437-search-enhance · tasks/T884-search-enhance/
-- T885 · 任务级独立归档入口 · 待开工 · pm · feat/438-task-archive-entry · tasks/T885-task-archive-entry/
-- T886 · Web 持久化存储 · 待开工 · pm · feat/439-web-storage-persist · tasks/T886-web-storage-persist/
+- T883 · 清账批（DEF-167 清零 + 文档台账） · 待开工 · pm · chore/436-cleanup-def167 · tasks/T883-cleanup-def167
+- T884 · 搜索增强（分页 / 时间筛选 / 排序） · 待开工 · pm · feat/437-search-enhance · tasks/T884-search-enhance
+- T885 · 任务级独立归档入口 · 待开工 · pm · feat/438-task-archive-entry · tasks/T885-task-archive-entry
+- T886 · Web 持久化存储 · 待开工 · pm · feat/439-web-storage-persist · tasks/T886-web-storage-persist
 
 ## Epics
 
