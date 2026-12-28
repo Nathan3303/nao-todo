@@ -38,7 +38,7 @@ import {
  *              - 键入(200ms 去抖)时按父任务分块并发(4)补拉子任务归并缓存（方案 A 裁定；
  *                T770 加**时间预算**：单轮超预算即暂停，下次关键词继续，避免大库下无界补拉）；
  *              - 结果：默认展示前 50 条（总数恒为全量命中数），「显示更多」每次 +50，
- *                上限 MAX_DISPLAY_ROWS（5000）后停止并提示缩小条件。
+ *                不设展示上限（仍受 MAX_SCAN=50000 扫描上限约束）；M = N 时提示已全部加载。
  */
 
 // 会话级缓存（模块级单例，跨路由切换保留；浅响应以驱动 computed 重算）
@@ -64,8 +64,6 @@ const PAGE_LIMIT = 100
  *              实测 5 万条：单次 `list` ≈ 0.77s（整表读取 + 解密），多页小页会成倍重复该成本。
  */
 export const MAX_SCAN = 50_000
-/** 展示上限（「显示更多」到顶即停并提示缩小条件） */
-export const MAX_DISPLAY_ROWS = 5000
 /** 每次「显示更多」的步长 */
 export const DISPLAY_STEP = 50
 /** 子任务搜索启用时单轮补拉时间预算（超预算即暂停，下次关键词继续） */
@@ -148,7 +146,7 @@ const useSearchEngine = () => {
     const enumFailures = ref(0) // 本次补拉失败的父任务数（>0 时轻提示）
     const enumRatePaused = ref(false) // 枚举连续限流暂停（提示「限流，稍后自动重试」）
     const enumBudgetPaused = ref(false) // 枚举超单轮时间预算暂停（提示「改动关键词后继续」）
-    const visibleLimit = ref(DISPLAY_STEP) // T770：展示窗口（默认前 50，每次 +50，上限 5000）
+    const visibleLimit = ref(DISPLAY_STEP) // T770/T884：展示窗口（默认前 50，每次 +50，不设上限）
 
     // @states 结构化筛选（SEA-03：空数组=不过滤；收件箱=projectId ''；初值来自 URL）
     const filterProjectIds = ref<string[]>([...initialState.projectIds]) // 清单（含收件箱哨兵 ''）
@@ -200,18 +198,16 @@ const useSearchEngine = () => {
             sort: sort.value,
             dueRange: { from: dueFrom.value, to: dueTo.value },
             includeNoDue: includeNoDue.value,
-            limit: Math.min(visibleLimit.value, MAX_DISPLAY_ROWS)
+            limit: visibleLimit.value
         })
     })
     const rows = computed(() => page.value.rows)
     /** 全量命中数（不受展示窗口影响） */
     const resultCount = computed(() => page.value.total)
-    /** 还能继续展开（未到 5000 展示上限且仍有更多命中） */
-    const hasMore = computed(() => page.value.truncated && visibleLimit.value < MAX_DISPLAY_ROWS)
-    /** 已展开到展示上限（到顶提示：结果过多，请缩小条件） */
-    const reachedDisplayCap = computed(
-        () => page.value.total > MAX_DISPLAY_ROWS && visibleLimit.value >= MAX_DISPLAY_ROWS
-    )
+    /** 还能继续展开（仍有更多命中；T884 不再有 5000 展示上限） */
+    const hasMore = computed(() => page.value.truncated)
+    /** 已全部加载（有命中且 M = N；用于隐藏加载动作并显示「已全部加载」） */
+    const allLoaded = computed(() => page.value.total > 0 && !hasMore.value)
     const filtersActive = computed(
         () =>
             filterProjectIds.value.length > 0 ||
@@ -288,10 +284,10 @@ const useSearchEngine = () => {
         includeNoDue.value = false
     }
 
-    // @method 显示更多（+50，不超过展示上限）
+    // @method 显示更多（+50，不设展示上限）
     const showMore = () => {
         if (!hasMore.value) return
-        visibleLimit.value = Math.min(visibleLimit.value + DISPLAY_STEP, MAX_DISPLAY_ROWS)
+        visibleLimit.value += DISPLAY_STEP
     }
 
     /**
@@ -638,7 +634,7 @@ const useSearchEngine = () => {
         rows,
         resultCount,
         hasMore,
-        reachedDisplayCap,
+        allLoaded,
         showMore,
         visibleLimit,
         rootCount

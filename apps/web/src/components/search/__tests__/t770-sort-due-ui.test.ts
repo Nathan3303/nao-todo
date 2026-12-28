@@ -87,7 +87,7 @@ describe('T770 排序触发器', () => {
     it('面板含五个字段项；相关性时不含方向项（避免无意义的升降）', () => {
         mountSort()
         const titles = optionTitles()
-        expect(titles).toEqual(['相关性', '更新时间', '截止日', '优先级', '名称'])
+        expect(titles).toEqual(['相关性', '更新时间', '创建时间', '截止日', '优先级', '名称'])
         expect(titles).not.toContain('升序')
         expect(titles).not.toContain('降序')
     })
@@ -95,7 +95,16 @@ describe('T770 排序触发器', () => {
     it('非相关性时方向项出现，且当前方向带勾选', () => {
         mountSort({ sort: { field: 'updatedAt', order: 'desc' } })
         const titles = optionTitles()
-        expect(titles).toEqual(['相关性', '更新时间', '截止日', '优先级', '名称', '升序', '降序'])
+        expect(titles).toEqual([
+            '相关性',
+            '更新时间',
+            '创建时间',
+            '截止日',
+            '优先级',
+            '名称',
+            '升序',
+            '降序'
+        ])
         expect(optionByTitle('降序').props('checked')).toBe(true)
         expect(optionByTitle('升序').props('checked')).toBe(false)
         expect(optionByTitle('更新时间').props('checked')).toBe(true)
@@ -187,6 +196,7 @@ describe('T770 i18n：新增文案键中英齐备', () => {
         'search.sort.label',
         'search.sort.relevance',
         'search.sort.updatedAt',
+        'search.sort.createdAt',
         'search.sort.dueAt',
         'search.sort.priority',
         'search.sort.name',
@@ -201,7 +211,9 @@ describe('T770 i18n：新增文案键中英齐备', () => {
         'search.filter.dueClear',
         'search.includeNoDue',
         'search.showMore',
-        'search.tooManyResults',
+        'search.loadedCount',
+        'search.totalCount',
+        'search.allLoaded',
         'search.capped',
         'search.enumBudgetPaused'
     ]

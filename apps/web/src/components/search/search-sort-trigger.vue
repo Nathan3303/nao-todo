@@ -30,10 +30,11 @@ const emit = defineEmits<{
     (e: 'selectOrder', order: SearchSort['order']): void
 }>()
 
-/** 字段文案键（单一来源：五字段一档） */
+/** 字段文案键（单一来源：六字段一档；T884 新增 createdAt） */
 const FIELD_LABEL_KEYS: Record<SearchSortField, LocaleKey> = {
     relevance: 'search.sort.relevance',
     updatedAt: 'search.sort.updatedAt',
+    createdAt: 'search.sort.createdAt',
     dueAt: 'search.sort.dueAt',
     priority: 'search.sort.priority',
     name: 'search.sort.name'

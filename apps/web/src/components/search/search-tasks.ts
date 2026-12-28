@@ -11,7 +11,7 @@ import {
 
 /**
  * 搜索纯函数层（SEA-01）
- * @description 关键词过滤 + 排序（五种字段 × 升降序）+ 截止日区间筛选 + 高亮纯文本分段。
+ * @description 关键词过滤 + 排序（六种字段 × 升降序）+ 截止日区间筛选 + 高亮纯文本分段。
  *              零框架、可单测；高亮以「分段文本数组」返回（模板逐段渲染文本，禁 v-html 注入）。
  *              T770：一次性全量排序改为「轻量谓词计数 + 只对展示窗口做完整排序/高亮」，
  *              总数仍为全量命中数（见 `searchTasksPage`）。
@@ -165,6 +165,9 @@ const comparatorOf = (sort: SearchSort): ((a: Candidate, b: Candidate) => number
         case 'updatedAt':
             return (a, b) =>
                 compareEmptyLast(a.task.updatedAt, b.task.updatedAt, dir) || compareById(a, b)
+        case 'createdAt':
+            return (a, b) =>
+                compareEmptyLast(a.task.createdAt, b.task.createdAt, dir) || compareById(a, b)
         case 'dueAt':
             return (a, b) =>
                 compareEmptyLast(a.dueKey ?? '', b.dueKey ?? '', dir) || compareById(a, b)
@@ -214,7 +217,7 @@ const toRow = (candidate: Candidate, kwLower: string): SearchRow => {
  *              ① 一遍轻量谓词（归档/删除/放弃/关键词/截止日区间）算出**全量命中数**；
  *              ② 只对命中候选排序（紧凑结构，不含高亮分段）；
  *              ③ 仅对展示窗口（前 `limit` 条）做高亮分段等「完整行」materialize。
- *              排序：相关性（默认，无方向）/ 更新时间 / 截止日 / 优先级 / 名称，后四者升/降；
+ *              排序：相关性（默认，无方向）/ 更新时间 / 创建时间 / 截止日 / 优先级 / 名称，后五者升/降；
  *              空值（无截止日 / 空更新时间）**恒排最后**，不随方向翻转；同值以 id 升序收敛。
  *              已归档默认排除，includeArchived 开启后纳入（P2）；已删除/已放弃恒排除。
  *              截止日 = `endAt`（本地自然日，闭区间）；`includeNoDue` 决定无截止日任务去留。

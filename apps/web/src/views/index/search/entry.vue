@@ -47,7 +47,7 @@ const {
     rows,
     resultCount,
     hasMore,
-    reachedDisplayCap,
+    allLoaded,
     showMore,
     filterProjectIds,
     filterTagIds,
@@ -102,6 +102,48 @@ const {
 } = savedSearch
 
 const searchBoxRef = ref<HTMLElement | null>(null)
+
+// 长列表 DOM 策略（T884 AC9，阈值 ≤1000）：>500 行启用 content-visibility + 分批挂载预算（每批 500 行）
+const LONG_LIST_THRESHOLD = 500
+const LONG_LIST_MOUNT_BATCH = 500
+const scrollRef = ref<HTMLElement | null>(null)
+const mountedLimit = ref(LONG_LIST_THRESHOLD)
+// @computed 长列表标记（仅超阈值时给结果容器挂策略类）
+const isLongList = computed(() => rows.value.length > LONG_LIST_THRESHOLD)
+// @computed 当前实际挂载到 DOM 的行（≤阈值全挂；>阈值按预算分批挂载，滚动触底继续挂）
+const mountedRows = computed(() =>
+    isLongList.value
+        ? rows.value.slice(0, Math.min(rows.value.length, mountedLimit.value))
+        : rows.value
+)
+// @method 滚动触底追加挂载预算（继续显示已加载行，不改变引擎已加载计数 M）
+const onResultsScroll = () => {
+    if (!isLongList.value) return
+    const el = scrollRef.value
+    if (!el) return
+    if (el.scrollTop + el.clientHeight < el.scrollHeight - 200) return
+    if (mountedLimit.value >= rows.value.length) return
+    mountedLimit.value += LONG_LIST_MOUNT_BATCH
+}
+// 条件变化 ⇒ 挂载预算回到首批（与引擎「回第一页」同节奏）
+watch(
+    [
+        keyword,
+        filterProjectIds,
+        filterTagIds,
+        filterPriorities,
+        filterStates,
+        includeArchived,
+        sort,
+        dueFrom,
+        dueTo,
+        includeNoDue
+    ],
+    () => {
+        mountedLimit.value = LONG_LIST_THRESHOLD
+    },
+    { deep: true }
+)
 
 // @computed 门禁：首拉（无缓存）+ 项目/标签初始化
 const gateLoading = computed(() => viewLoading.value || firstLoading.value)
@@ -353,8 +395,16 @@ watch(
                                 v-if="keyword && ready"
                                 size="var(--nue-text-sm)"
                                 class="srch-count"
+                                aria-live="polite"
                             >
-                                {{ t('search.foundCount', { count: resultCount }) }}
+                                {{
+                                    resultCount === 0
+                                        ? t('search.totalCount', { total: 0 })
+                                        : t('search.loadedCount', {
+                                              loaded: rows.length,
+                                              total: resultCount
+                                          })
+                                }}
                             </nue-text>
                             <nue-text
                                 v-if="enumerating || enumRatePaused"
@@ -414,7 +464,7 @@ watch(
                     </nue-div>
 
                     <!-- 结果独立滚动区（工具栏吸顶：输入/提示固定；空/错状态 = LoadingError 范式） -->
-                    <nue-div vertical class="search-scroll">
+                    <div ref="scrollRef" class="search-scroll" @scroll="onResultsScroll">
                         <!-- 空词引导态（无关键词且无错误；图片口径与任务子视图一致）+ 最近搜索 -->
                         <nue-div
                             v-if="ready && !error && !keyword"
@@ -435,7 +485,7 @@ watch(
                         <loading-error
                             v-else
                             :loading="false"
-                            :error="!!(ready && error)"
+                            :error="!ready && !!error"
                             error-image-size="6rem"
                             :error-image-src="assetUrl('/images/error.webp')"
                             :empty="ready && resultCount === 0"
@@ -482,9 +532,13 @@ watch(
                             </template>
 
                             <!-- 结果列表（行点击开内嵌详情；loading-error 默认槽，空/错时自动隐藏） -->
-                            <nue-div vertical class="search-results">
+                            <nue-div
+                                vertical
+                                class="search-results"
+                                :class="{ 'search-results--long': isLongList }"
+                            >
                                 <nue-div
-                                    v-for="row in rows"
+                                    v-for="row in mountedRows"
                                     :key="row.task.id"
                                     vertical
                                     role="button"
@@ -575,22 +629,23 @@ watch(
                                         />
                                     </nue-div>
                                 </nue-div>
-                                <!-- T770：按窗口展示（默认前 50 条）⇒「显示更多」+50；到展示上限改为提示 -->
+                                <!-- T770/T884：按窗口展示（默认前 50 条）⇒「显示更多」+50，不设上限；
+                                     >500 行时 DOM 按挂载预算分批渲染，滚动触底继续挂载 -->
                                 <nue-div v-if="hasMore" class="search-more" align="center">
                                     <nue-button theme="small" @click="showMore">
                                         {{ t('search.showMore') }}
                                     </nue-button>
                                 </nue-div>
                                 <nue-text
-                                    v-else-if="reachedDisplayCap"
+                                    v-else-if="allLoaded"
                                     size="var(--nue-text-sm)"
-                                    class="srch-tip search-more__cap"
+                                    class="srch-tip search-more__all"
                                 >
-                                    {{ t('search.tooManyResults') }}
+                                    {{ t('search.allLoaded') }}
                                 </nue-text>
                             </nue-div>
                         </loading-error>
-                    </nue-div>
+                    </div>
                 </nue-content>
                 <!-- 任务详情适配器（内嵌：路由 taskId 参数驱动，返回保持关键词/结果） -->
                 <task-details-adapter />
@@ -807,14 +862,21 @@ watch(
     display: none;
 }
 
-/* —— T770 展示窗口底部（「显示更多」/ 到顶提示；居中、与列表同宽） —— */
+/* —— T770/T884 展示窗口底部（「显示更多」/「已全部加载」；居中、与列表同宽） —— */
 .search-more {
     width: 100%;
     padding: var(--nue-padding-sm) 0;
     justify-content: center;
 }
-.search-more__cap {
+.search-more__all {
     width: 100%;
     text-align: center;
+}
+
+/* T884 AC9：长列表（>200 行）启用 content-visibility，跳过屏外行渲染；DOM 保留全部行，
+   hover / 点击 / 键盘 focus 不失效（聚焦元素由浏览器强制渲染）。 */
+.search-results--long .search-row {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 4rem;
 }
 </style>

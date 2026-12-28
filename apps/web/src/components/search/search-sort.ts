@@ -5,8 +5,14 @@
  *              （search-tasks）共用，避免三处各写一份白名单/默认方向。
  */
 
-/** 排序字段（相关性默认，无方向；其余四项支持升/降） */
-export type SearchSortField = 'relevance' | 'updatedAt' | 'dueAt' | 'priority' | 'name'
+/** 排序字段（相关性默认，无方向；其余五项支持升/降；T884 新增 createdAt） */
+export type SearchSortField =
+    | 'relevance'
+    | 'updatedAt'
+    | 'createdAt'
+    | 'dueAt'
+    | 'priority'
+    | 'name'
 
 /** 升降序 */
 export type SearchSortOrder = 'asc' | 'desc'
@@ -18,6 +24,7 @@ export type SearchSort = { field: SearchSortField; order: SearchSortOrder }
 export const SEARCH_SORT_FIELDS: readonly SearchSortField[] = [
     'relevance',
     'updatedAt',
+    'createdAt',
     'dueAt',
     'priority',
     'name'
@@ -29,11 +36,13 @@ export const DEFAULT_SEARCH_SORT: SearchSort = { field: 'relevance', order: 'des
 /**
  * 各字段默认方向
  * @description 用户切到某字段时的初值：更新时间「最近更新在前」、截止日「最快到期在前」、
- *              优先级「紧急在前」、名称 A→Z；相关性无方向（恒取 desc 占位，UI 不呈现）。
+ *              创建时间「最新在前」、优先级「紧急在前」、名称 A→Z；
+ *              相关性无方向（恒取 desc 占位，UI 不呈现）。
  */
 export const SEARCH_SORT_DEFAULT_ORDER: Record<SearchSortField, SearchSortOrder> = {
     relevance: 'desc',
     updatedAt: 'desc',
+    createdAt: 'desc',
     dueAt: 'asc',
     priority: 'desc',
     name: 'asc'
