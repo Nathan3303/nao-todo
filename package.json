@@ -1,7 +1,7 @@
 {
     "name": "nao-todo",
     "description": "NaoTodo, a simple TODO app, including web and desktop version",
-    "version": "1.22.4",
+    "version": "1.23.0",
     "author": "Nathan Lee",
     "license": "MIT",
     "private": true,

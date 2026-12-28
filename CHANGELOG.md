@@ -2,6 +2,17 @@
 
 本仓库为私有 monorepo（root `private: true`，内部依赖 `workspace:*`）。版本策略：功能批次 → minor（root 协同版本 + 实际变更包各自语义化 bump）；发布以注解 tag 记录。历史 PRD 明细见 [docs/prds/](docs/prds/)。
 
+## [v1.23.0] - 2026-12-28
+
+功能批：搜索增强二阶 + 任务级归档增量 + Web 持久化存储 + 清账（发版说明 `.nao-fleet/tasks/T886-web-storage-persist/release-notes-v1.23.0.md` · Issue #436–#439 · PR #440–#443）：
+
+- **搜索增强二阶（#437，`a3db8ae0`）**：解除 5000 展示上限（保留 `MAX_SCAN=50000` 触顶提示）· 计数「已加载 M / 共 N 条」/「共 0 条」空态 · 新增 `createdAt` 排序档（六档，默认 desc，空值末位）· 长列表 `content-visibility` + 500 行挂载预算（阈值 `500`，滚动触底每批 +500）· 刷新失败保留旧结果 + 可见提示 · 变异自证 2 组 · `FEATURES.md` §7 追平。
+- **任务级归档增量（#438，`ab382d7c`）**：批量面板「归档」入口 + 轻确认 + 部分失败「已归档 X 项，Y 项失败」+ 可读原因 + 重试失败项（只跑失败集）+ 整批聚合 1 次 `RefreshData` · 共享 `TaskArchivedBadge`（搜索行 / 详情三重冗余）· 不做父→子数据级联（父归档覆盖子可见性）· ADR `adr-task-archive-semantics.md` · `FEATURES.md` §2/§4/§18 追平。
+- **Web 端持久化存储（#439，`0c995193`）**：`navigator.storage.persist()` 幂等申请（已 persisted 时 0 次、未授予本会话不重复、缺失/抛错降级 unsupported、挂起不阻塞）· 设置页三态文案（已获持久存储 / 未获持久存储 / 不支持）· 桌面端 renderer stub 隔离零调用。
+- **清账（#436，`285d321c`）**：DEF-167 React Compiler warning 39 → 0（真修 23 文件，无规则关闭 / 无 ignore）· `DESIGN.md §4` 标题 · `FEATURES.md` 头部基线 v1.22.4 · `tasks-state` 矛盾行 · `.nao-fleet/` 入库。
+- **结构变更（#434，`ed74ff05`，随本版首发）**：`apps/mobile` 与 `packages/presentation-react` 已删除（117 文件 / −15469 行）· 移动端下线断言改目录不存在性。
+- **门禁**：`vp check` 0 error / 0 warning（1660 文件）· 全仓 `vp test --run` 524 文件 / 4267 例 / 0 红 · 7 守卫 + 双端构建 rc=0。
+
 ## [v1.22.4] - 2026-12-03
 
 性能批：任务列表按需读取（发版说明 `docs/releases/v1.22.4.md` · Issue #376 · PR #418）：
