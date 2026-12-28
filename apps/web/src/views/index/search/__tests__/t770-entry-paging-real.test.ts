@@ -16,7 +16,7 @@ import SearchEntry from '../entry.vue'
  *
  * 为什么必须单独一个文件：`t770-entry-paging.test.ts` 用 `vi.mock` 把 `use-search` 整个换成了
  * 替身（行数来自测试自己的 ref）⇒ 那条用例只能证明「视图把引擎给的行画出来」，**杀不住**引擎侧
- * 窗口值/步长的任何变异（实测：`ref(DISPLAY_STEP)` → `ref(MAX_DISPLAY_ROWS)` 全绿）。
+ * 窗口值/步长的任何变异（实测：`ref(DISPLAY_STEP)` → 固定大窗口会全绿）。
  * 本文件不 mock `use-search`：行数由**真实引擎 + 真实纯函数层**算出来后渲染，因此
  * 「窗口初值 / 步长」的变异必须让这里的断言变红。
  *
@@ -185,7 +185,7 @@ const rowsEl = () => wrapper!.findAll('.search-row')
 /** 「显示更多」按钮（未出现 = 已无更多） */
 const moreButton = () =>
     wrapper!.findAll('button.nue-button').find((button) => button.text().includes('显示更多'))
-/** 「找到 N 条」文案 */
+/** 「已加载 M / 共 N 条」文案 */
 const countText = () => wrapper!.find('.srch-count').text()
 
 /** 点一次「显示更多」并等渲染落定 */
@@ -209,31 +209,32 @@ afterEach(() => {
 })
 
 describe('T771 真实管线：首屏 50 与逐级 +50（夹具 > 窗口，窗口写错即红）', () => {
-    it('200 条命中：首屏恰 50 行、「找到 200 条」；点两次「显示更多」⇒ 100 / 150 行', async () => {
+    it('200 条命中：首屏恰 50 行、「已加载 50 / 共 200 条」；逐级展开到 100 / 150 / 200', async () => {
         roots = Array.from({ length: 200 }, (_, index) => makeTask(index))
         await mountEntry()
 
         // ① 首屏窗口（字面量 50：写死 5000 或改 25 都会红）
         expect(rowsEl()).toHaveLength(50)
         // ② 总数独立于窗口：显示全量命中数 200（不是渲染行数 50）
-        expect(countText()).toBe(t('search.foundCount', { count: 200 }))
+        expect(countText()).toBe(t('search.loadedCount', { loaded: 50, total: 200 }))
         expect(moreButton()).toBeTruthy()
 
         // ③ 第一级展开 ⇒ 恰 100（防「一次只 +N」或「点了不涨」）
         await clickMore()
         expect(rowsEl()).toHaveLength(100)
-        expect(countText()).toBe(t('search.foundCount', { count: 200 }))
+        expect(countText()).toBe(t('search.loadedCount', { loaded: 100, total: 200 }))
 
         // ④ 第二级展开 ⇒ 恰 150（防「只 +1 次就固化」的假实现）
         await clickMore()
         expect(rowsEl()).toHaveLength(150)
-        expect(countText()).toBe(t('search.foundCount', { count: 200 }))
+        expect(countText()).toBe(t('search.loadedCount', { loaded: 150, total: 200 }))
 
-        // ⑤ 再点 ⇒ 仅剩的 200 条全部展示；无更多 ⇒ 按钮消失（未到 5000 上限 ⇒ 无到顶提示）
+        // ⑤ 再点 ⇒ 仅剩的 200 条全部展示；无更多 ⇒ 按钮消失、显示「已全部加载」
         await clickMore()
         expect(rowsEl()).toHaveLength(200)
+        expect(countText()).toBe(t('search.loadedCount', { loaded: 200, total: 200 }))
         expect(moreButton()).toBeUndefined()
-        expect(wrapper!.find('.search-more__cap').exists()).toBe(false)
+        expect(wrapper!.find('.search-more__all').text()).toBe(t('search.allLoaded'))
     })
 
     it('51 条命中（不足一步）：首屏 50 行，展开一次补满 51 后按钮消失', async () => {
@@ -241,11 +242,13 @@ describe('T771 真实管线：首屏 50 与逐级 +50（夹具 > 窗口，窗口
         await mountEntry()
 
         expect(rowsEl()).toHaveLength(50)
-        expect(countText()).toBe(t('search.foundCount', { count: 51 }))
+        expect(countText()).toBe(t('search.loadedCount', { loaded: 50, total: 51 }))
         expect(moreButton()).toBeTruthy()
 
         await clickMore()
         expect(rowsEl()).toHaveLength(51)
+        expect(countText()).toBe(t('search.loadedCount', { loaded: 51, total: 51 }))
         expect(moreButton()).toBeUndefined()
+        expect(wrapper!.find('.search-more__all').text()).toBe(t('search.allLoaded'))
     })
 })

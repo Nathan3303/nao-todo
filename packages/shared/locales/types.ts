@@ -257,7 +257,9 @@ export interface LocaleMessages {
     'search.hitInDescription': string
     'search.state.archived': string
     'search.placeholder': string
-    'search.foundCount': string
+    'search.loadedCount': string
+    'search.totalCount': string
+    'search.allLoaded': string
     'search.enumerating': string
     'search.enumRatePaused': string
     'search.enumFailures': string
@@ -280,6 +282,7 @@ export interface LocaleMessages {
     'search.sort.label': string
     'search.sort.relevance': string
     'search.sort.updatedAt': string
+    'search.sort.createdAt': string
     'search.sort.dueAt': string
     'search.sort.priority': string
     'search.sort.name': string
@@ -294,7 +297,6 @@ export interface LocaleMessages {
     'search.filter.dueClear': string
     'search.includeNoDue': string
     'search.showMore': string
-    'search.tooManyResults': string
     'search.saved.title': string
     'search.saved.saveButton': string
     'search.saved.saveTitle': string

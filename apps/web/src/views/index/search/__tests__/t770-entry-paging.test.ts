@@ -11,7 +11,7 @@ import SearchEntry from '../entry.vue'
 
 /**
  * T770 · 搜索页「默认截断 + 手动展开」与排序/区间接线（视图侧）
- * 依据：Issue #373 口径 1（默认 50 / +50 / 到 5000 停并提示）、口径 2/3（排序与区间状态由引擎持有）。
+ * 依据：Issue #373 口径 1（默认 50 / +50，T884 起无 5000 展示上限）、口径 2/3（排序与区间状态由引擎持有）。
  * 断言口径：本文件把 `use-search` 整体换成替身（行数由测试自己的 ref 提供）⇒
  *          **只证明「视图把引擎给的行原样画出来、点击只调用引擎 showMore」**；
  *          ⛔ 不能证明窗口值/步长（替身里没有窗口）。首屏 50、逐级 +50 的**真实窗口语义**
@@ -28,7 +28,7 @@ const hoisted = vi.hoisted(() => ({
     clearDueRange: vi.fn(),
     rows: null as unknown as Ref<SearchRow[]>,
     hasMore: null as unknown as Ref<boolean>,
-    reachedDisplayCap: null as unknown as Ref<boolean>,
+    allLoaded: null as unknown as Ref<boolean>,
     resultCount: null as unknown as Ref<number>,
     sort: null as unknown as Ref<SearchSort>,
     dueFrom: null as unknown as Ref<string>,
@@ -40,7 +40,7 @@ vi.mock('@/components/search/use-search', async () => {
     const { ref } = await import('vue')
     hoisted.rows = ref([])
     hoisted.hasMore = ref(false)
-    hoisted.reachedDisplayCap = ref(false)
+    hoisted.allLoaded = ref(false)
     hoisted.resultCount = ref(0)
     hoisted.sort = ref<SearchSort>(DEFAULT_SEARCH_SORT)
     hoisted.dueFrom = ref('')
@@ -63,7 +63,7 @@ vi.mock('@/components/search/use-search', async () => {
             rows: hoisted.rows,
             resultCount: hoisted.resultCount,
             hasMore: hoisted.hasMore,
-            reachedDisplayCap: hoisted.reachedDisplayCap,
+            allLoaded: hoisted.allLoaded,
             showMore: hoisted.showMore,
             filterProjectIds: ref([]),
             filterTagIds: ref([]),
@@ -215,7 +215,7 @@ beforeEach(() => {
     // 行数故意 < 窗口（3 行）：本文件断言的是「原样渲染」，与窗口大小无关
     hoisted.rows.value = Array.from({ length: 3 }, (_, index) => makeRow(index))
     hoisted.hasMore.value = true
-    hoisted.reachedDisplayCap.value = false
+    hoisted.allLoaded.value = false
     hoisted.resultCount.value = 5000
     hoisted.sort.value = DEFAULT_SEARCH_SORT
     hoisted.dueFrom.value = ''
@@ -230,10 +230,10 @@ afterEach(() => {
 })
 
 describe('T770 视图侧：展示窗口与「显示更多」', () => {
-    it('视图原样渲染引擎给的行（不裁剪、不自增窗口），「找到 N 条」显示全量命中数', () => {
+    it('视图原样渲染引擎给的行（不裁剪、不自增窗口），计数显示「已加载 M / 共 N 条」', () => {
         mountEntry()
         expect(rowsEl()).toHaveLength(3)
-        expect(wrapper!.find('.srch-count').text()).toContain('5000')
+        expect(wrapper!.find('.srch-count').text()).toBe('已加载 3 / 共 5000 条')
     })
 
     it('还有更多 ⇒ 出现「显示更多」按钮；点击只调用引擎 showMore（单一真源）', async () => {
@@ -246,20 +246,20 @@ describe('T770 视图侧：展示窗口与「显示更多」', () => {
         expect(rowsEl()).toHaveLength(3)
     })
 
-    it('到展示上限 ⇒ 按钮消失、改为「结果过多，请缩小条件」提示', async () => {
+    it('全部加载 ⇒ 按钮消失、改为「已全部加载」提示', async () => {
         hoisted.hasMore.value = false
-        hoisted.reachedDisplayCap.value = true
+        hoisted.allLoaded.value = true
         mountEntry()
         expect(moreButton()).toBeUndefined()
-        expect(wrapper!.find('.search-more__cap').text()).toBe('结果过多，请缩小条件')
+        expect(wrapper!.find('.search-more__all').text()).toBe('已全部加载')
     })
 
-    it('无更多且未到上限 ⇒ 底部既无按钮也无提示', () => {
+    it('无更多且非全部加载（如空结果） ⇒ 底部既无按钮也无提示', () => {
         hoisted.hasMore.value = false
-        hoisted.reachedDisplayCap.value = false
+        hoisted.allLoaded.value = false
         mountEntry()
         expect(moreButton()).toBeUndefined()
-        expect(wrapper!.find('.search-more__cap').exists()).toBe(false)
+        expect(wrapper!.find('.search-more__all').exists()).toBe(false)
     })
 })
 

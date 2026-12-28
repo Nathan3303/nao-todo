@@ -7,7 +7,7 @@ import type { GetTasksOptions } from '@nao-todo/kernel'
 import type { TaskViewObject } from '@nao-todo/domain-task'
 import { useTasksStore } from '@nao-todo/presentation/task'
 import { INDEX_VIEW_CONTEXT_KEY } from '@/views/index/context'
-import useSearchEngine, { DISPLAY_STEP, MAX_DISPLAY_ROWS, MAX_SCAN } from '../use-search'
+import useSearchEngine, { DISPLAY_STEP, MAX_SCAN } from '../use-search'
 
 /**
  * T770 · 搜索数据管线（加载 / 截断展开 / 排序 / 补拉预算）
@@ -199,7 +199,7 @@ describe('T770 截断与展开（默认 50 / +50 / 到 5000 停）', () => {
         await nextTick()
         expect(engine!.rows.value).toHaveLength(120)
         expect(engine!.hasMore.value).toBe(false)
-        expect(engine!.reachedDisplayCap.value).toBe(false)
+        expect(engine!.allLoaded.value).toBe(true)
     })
 
     it('命中数恰好 50：无「显示更多」；51 才有', async () => {
@@ -218,19 +218,17 @@ describe('T770 截断与展开（默认 50 / +50 / 到 5000 停）', () => {
         expect(engine!.hasMore.value).toBe(true)
     })
 
-    // 单独给缩放上限用例放宽超时：5001 条 × 120 次「显示更多」= 每次全量重排，
-    // 并行跑整个搜索面时实测可超默认 5s（T771 实测 5.3s：机器负载敏感，非逻辑问题）
-    it('超过 5000：展开到 5000 即停（hasMore=false、reachedDisplayCap=true）', async () => {
+    // 单独给长展开用例放宽超时：5001 条 × 120 次「显示更多」= 每次全量重排
+    it('超过 5000：不再截断（T884 解除展示上限），展开可覆盖全部命中', async () => {
         roots = Array.from({ length: 5001 }, (_, index) => makeTask(index))
         await mountEngine()
         await typeKeyword('找')
         expect(engine!.resultCount.value).toBe(5001)
         for (let i = 0; i < 120; i++) engine!.showMore()
         await nextTick()
-        expect(engine!.rows.value).toHaveLength(MAX_DISPLAY_ROWS)
+        expect(engine!.rows.value).toHaveLength(5001)
         expect(engine!.hasMore.value).toBe(false)
-        expect(engine!.reachedDisplayCap.value).toBe(true)
-        expect(engine!.visibleLimit.value).toBe(MAX_DISPLAY_ROWS)
+        expect(engine!.allLoaded.value).toBe(true)
     }, 20_000)
 
     it('条件变化（排序/关键词）后窗口复位到 50', async () => {

@@ -77,7 +77,7 @@ vi.mock('@/components/search/use-search', async () => {
             rows: ref([]),
             resultCount: ref(0),
             hasMore: ref(false),
-            reachedDisplayCap: ref(false),
+            allLoaded: ref(false),
             showMore: vi.fn(),
             filterProjectIds: ref([]),
             filterTagIds: ref([]),
