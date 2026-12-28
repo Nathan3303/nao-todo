@@ -27,7 +27,12 @@ const {
     handleDelete,
     handleRestore,
     handleGiveUp,
-    handleUngiveUp
+    handleUngiveUp,
+    archiveFailure,
+    retryingArchive,
+    archiveErrorText,
+    handleArchive,
+    retryArchiveFailed
 } = useTaskMultiSelectPanel(props, emit)
 
 // @computed 抽屉显隐
@@ -208,6 +213,53 @@ const handleEndAtClose = async () => {
 
             <!-- 底部操作托盘 -->
             <footer class="ms-panel__footer">
+                <!-- T885：批量归档部分失败区（动作级内联；role=alert 播报摘要与失败数） -->
+                <div
+                    v-if="archiveFailure"
+                    class="ms-archive-failure"
+                    role="alert"
+                    aria-live="polite"
+                    data-archive-failure
+                >
+                    <div class="ms-archive-failure__summary">
+                        <nue-icon name="warning" size="14px" aria-hidden="true" />
+                        <span>
+                            {{
+                                t('task.multiSelect.archivePartialSummary', {
+                                    succeeded: archiveFailure.succeeded,
+                                    failed: archiveFailure.failed
+                                })
+                            }}
+                        </span>
+                    </div>
+                    <ul class="ms-archive-failure__reasons">
+                        <li
+                            v-for="error in archiveFailure.errors"
+                            :key="error.taskId"
+                            class="ms-archive-failure__reason"
+                            :title="archiveErrorText(error)"
+                        >
+                            {{ archiveErrorText(error) }}
+                        </li>
+                    </ul>
+                    <nue-button
+                        class="ms-archive-failure__retry"
+                        theme="small"
+                        :disabled="actionsDisabled || retryingArchive"
+                        :aria-label="
+                            t('task.multiSelect.retryFailedAria', {
+                                count: archiveFailure.failed
+                            })
+                        "
+                        @click="retryArchiveFailed"
+                    >
+                        {{
+                            retryingArchive
+                                ? t('task.multiSelect.retrying')
+                                : t('task.multiSelect.retryFailed')
+                        }}
+                    </nue-button>
+                </div>
                 <div class="ms-actions">
                     <nue-button
                         class="ms-action"
@@ -240,6 +292,18 @@ const handleEndAtClose = async () => {
                     >
                         {{ t('task.multiSelect.restore') }}
                     </nue-button>
+                    <nue-button
+                        class="ms-action ms-action--archive"
+                        icon="archive"
+                        theme="small"
+                        :disabled="actionsDisabled"
+                        :title="t('task.multiSelect.archive')"
+                        data-role="batch-archive"
+                        @click="handleArchive"
+                    >
+                        {{ t('task.multiSelect.archive') }}
+                    </nue-button>
+                    <span class="ms-actions__divider" aria-hidden="true" />
                     <nue-button
                         class="ms-action ms-action--danger"
                         icon="delete"
@@ -407,6 +471,56 @@ const handleEndAtClose = async () => {
     background-color: #fbfbfa;
 }
 
+/* T885 批量归档失败区（令牌沿用 nue-*；失败区内联在托盘上方） */
+.ms-archive-failure {
+    display: flex;
+    flex-direction: column;
+    gap: var(--nue-gap-xs);
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: var(--nue-gap-xs);
+    padding: var(--nue-padding-xs) var(--nue-padding-sm);
+    border-radius: var(--nue-radius-df);
+    background-color: var(--nue-error-color-10);
+}
+.ms-archive-failure__summary {
+    display: flex;
+    align-items: center;
+    gap: var(--nue-gap-xs);
+    font-size: var(--nue-text-sm);
+    line-height: 1.5;
+    color: var(--nue-primary-text-color);
+}
+.ms-archive-failure__summary :deep(.nue-icon) {
+    flex: none;
+    color: var(--nue-error-color-70);
+}
+.ms-archive-failure__reasons {
+    display: flex;
+    flex-direction: column;
+    gap: var(--nue-gap-2xs);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    max-height: 120px;
+    overflow-y: auto;
+}
+.ms-archive-failure__reason {
+    font-size: var(--nue-text-xs);
+    line-height: 1.5;
+    color: var(--nue-primary-text-color);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ms-archive-failure__retry {
+    position: relative;
+    align-self: flex-start;
+}
+.ms-action--archive :deep(.nue-icon) {
+    color: var(--nue-primary-color-600);
+}
+
 .ms-actions {
     display: flex;
     align-items: center;
@@ -415,10 +529,22 @@ const handleEndAtClose = async () => {
 }
 
 .ms-action {
+    position: relative;
     border-radius: 4px !important;
     transition:
         background-color 0.08s ease,
         color 0.08s ease;
+}
+/* 命中区 ≥40×40px（外层伪元素补足，不放大视觉尺寸） */
+.ms-action::after,
+.ms-archive-failure__retry::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 40px);
+    height: max(100%, 40px);
+    transform: translate(-50%, -50%);
 }
 
 .ms-action:not(:disabled):hover {
@@ -462,6 +588,25 @@ const handleEndAtClose = async () => {
 
 .ms-actions__loading-text {
     line-height: 1;
+}
+
+/* T885 断点：窄屏托盘两列堆叠、重试按钮独占一行；宽屏摘要/重试单行 */
+@media (max-width: 445px) {
+    .ms-actions {
+        gap: var(--nue-gap-xs);
+    }
+    .ms-action {
+        flex: 1 1 calc(50% - var(--nue-gap-xs));
+    }
+    .ms-archive-failure__retry {
+        align-self: stretch;
+        width: 100%;
+    }
+}
+@media (min-width: 1200px) {
+    .ms-archive-failure__summary {
+        flex-wrap: nowrap;
+    }
 }
 
 /* === 过渡 === */

@@ -12,6 +12,7 @@ import { assetUrl } from '@nao-todo/shared/utils/asset-url'
 import { t } from '@nao-todo/shared/locales'
 import { TaskBasicInfo } from '@nao-todo/shared/components/task-basic-info'
 import { TaskDateInfo } from '@nao-todo/shared/components/task-date-info'
+import { TaskArchivedBadge } from '@nao-todo/shared/components/task-archived-badge'
 import { NueMessage, NuePrompt } from 'nue-ui'
 import { type SearchRow } from '@/components/search/search-tasks'
 import type { TaskTagViewObject } from '@nao-todo/domain-task'
@@ -547,6 +548,7 @@ watch(
                                     :title="row.task.name"
                                     class="search-row"
                                     :class="{ 'search-row--done': isDone(row.task) }"
+                                    :data-archived="row.task.isArchived ? 'true' : 'false'"
                                     @click="openTaskDetails(row)"
                                     @keydown="handleRowKeydown(row, $event)"
                                 >
@@ -598,14 +600,12 @@ watch(
                                         >
                                             {{ t('search.hitInDescription') }}
                                         </nue-text>
-                                        <!-- P2：已纳入的归档状态标识 -->
-                                        <nue-text
+                                        <!-- P2/T885：已纳入的归档状态标识（图标 + 文案 + 中性弱化色三重冗余） -->
+                                        <task-archived-badge
                                             v-if="row.task.isArchived"
-                                            size="var(--nue-text-xs)"
-                                            class="search-row__badge search-row__badge--excluded"
-                                        >
-                                            {{ t('search.state.archived') }}
-                                        </nue-text>
+                                            :label="t('search.state.archived')"
+                                            small
+                                        />
                                         <task-basic-info
                                             v-if="row.task.projectId"
                                             no-icon
@@ -846,9 +846,6 @@ watch(
     color: var(--nue-secondary-text-color);
     background: color-mix(in srgb, var(--nue-primary-text-color) 8%, var(--nue-primary-color-0));
 }
-.search-row__badge--excluded {
-    color: var(--nue-warning-color-60);
-}
 
 /* 完成态：整行 opacity .8 + 名称删划线 + 无优先级点；meta 保持可读 */
 .search-row--done {
@@ -860,6 +857,10 @@ watch(
 }
 .search-row--done .search-row__dot {
     display: none;
+}
+/* T885：归档行去强调（灰阶；与列表 T795 同口径） */
+.search-row[data-archived='true'] {
+    filter: grayscale(1);
 }
 
 /* —— T770/T884 展示窗口底部（「显示更多」/「已全部加载」；居中、与列表同宽） —— */

@@ -767,6 +767,14 @@ export interface LocaleMessages {
     'task.multiSelect.ungiveUp': string
     'task.multiSelect.batchSuccess': string
     'task.multiSelect.batchFailed': string
+    'task.multiSelect.archive': string
+    'task.multiSelect.archiveConfirmTitle': string
+    'task.multiSelect.archiveConfirmContent': string
+    'task.multiSelect.archiveSuccess': string
+    'task.multiSelect.archivePartialSummary': string
+    'task.multiSelect.retryFailed': string
+    'task.multiSelect.retrying': string
+    'task.multiSelect.retryFailedAria': string
     'task.multiSelect.deleteConfirmTitle': string
     'task.multiSelect.deleteConfirmContent': string
     'task.multiSelect.giveUpConfirmTitle': string
