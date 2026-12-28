@@ -38,14 +38,14 @@ const useComments = (taskDetailsStore: TaskDetailsStore) => {
     const isCommenting = ref(false)
 
     // @state 当前任务 ID
-    let currentTaskId: TaskViewObject['id'] | null = null
+    const taskIdState: { current: TaskViewObject['id'] | null } = { current: null }
 
     /**
      * 加载评论
      * @param taskId 任务 ID
      */
     const loadComments = async (taskId: TaskViewObject['id']) => {
-        currentTaskId = taskId
+        taskIdState.current = taskId
         taskDetailsStore.setCommentsLoading(true)
         taskDetailsStore.setCommentsError('')
         const [, err] = await taskCommentUseCase.list(taskId)
@@ -61,8 +61,8 @@ const useComments = (taskDetailsStore: TaskDetailsStore) => {
      * 重试加载评论
      */
     const retryComments = async () => {
-        if (!currentTaskId) return
-        await loadComments(currentTaskId)
+        if (!taskIdState.current) return
+        await loadComments(taskIdState.current)
     }
 
     // @returns

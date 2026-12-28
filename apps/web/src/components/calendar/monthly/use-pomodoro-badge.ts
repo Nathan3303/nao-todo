@@ -33,7 +33,7 @@ export const usePomodoroBadge = (
     const recordsStore = usePomodoroRecordsStore()
     const recordUseCase = usePomodoroRecordUseCase(recordsStore)
     const loading = ref(false)
-    let runId = 0
+    const runState = { id: 0 }
 
     // @loader 服务端分页拉取（type=1 + startAt 区间）；失败/不可用返回 null（静默）
     const loadPage = async (page: number): Promise<{ ids: string[]; maxPage: number } | null> => {
@@ -57,20 +57,20 @@ export const usePomodoroBadge = (
         if (!enabled.value) return
         const target = range.value
         if (!target || !target.fromKey || !target.toKey) return
-        const id = ++runId
+        const id = ++runState.id
         loading.value = true
         try {
             for (let page = 1; page <= MAX_PAGES; page++) {
-                if (id !== runId || !enabled.value) break // 锚点已移动/已关闭：放弃本次
+                if (id !== runState.id || !enabled.value) break // 锚点已移动/已关闭：放弃本次
                 const result = await loadPage(page)
                 if (result === null) break // 静默失败：不阻塞日历，后续翻月重试自然恢复
-                if (id !== runId || !enabled.value) break
+                if (id !== runState.id || !enabled.value) break
                 const maxPage = Math.max(result.maxPage || page, page)
                 const isLast = result.ids.length < PAGE_LIMIT || page >= maxPage
                 if (isLast) break
             }
         } finally {
-            if (id === runId) loading.value = false
+            if (id === runState.id) loading.value = false
         }
     }
 

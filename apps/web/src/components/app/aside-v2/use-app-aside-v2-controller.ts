@@ -10,7 +10,7 @@ export type AppAsideV2ControlOption = {
 
 export const useAppAsideV2Controller = (responsiveFlags: Ref<number>) => {
     // @hook 响应式侧栏状态
-    const { visible, isFloating, switchVisible } = useResponsiveAside(
+    const { visible, isFloating, switchVisible, setVisible } = useResponsiveAside(
         responsiveFlags,
         responsiveTypes.MOBILE
     )
@@ -33,18 +33,18 @@ export const useAppAsideV2Controller = (responsiveFlags: Ref<number>) => {
             switchVisible()
             return
         }
-        visible.value = false
+        setVisible(false)
     }
 
     // @watch 监听响应式检测结果
     watch(isFloating, async (nv) => {
         if (nv) return
-        visible.value = false
-        await nextTick(() => (visible.value = option.value.useSlot))
+        setVisible(false)
+        await nextTick(() => setVisible(option.value.useSlot))
     })
 
     // @watch 当侧栏配置变化后，匹配一次初始值至 visible 以适配视图
-    watch(option, (nv) => (visible.value = nv.useSlot), { immediate: true })
+    watch(option, (nv) => setVisible(nv.useSlot), { immediate: true })
 
     // @returns
     return {

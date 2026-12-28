@@ -77,11 +77,11 @@ export const useTaskPanel = () => {
      * 刷新数据
      * @description 带有三秒的冷却时间，防止频繁刷新
      */
-    let timer: number | null = null
+    const refreshTimer: { id: number | null } = { id: null }
     const refreshData = () => {
-        if (timer) return
+        if (refreshTimer.id) return
         subscriber.emit('RefreshData')
-        timer = setTimeout(() => (timer = null), 3000)
+        refreshTimer.id = setTimeout(() => (refreshTimer.id = null), 3000)
     }
 
     /**

@@ -80,6 +80,14 @@ const RATE_PAUSE_RESUME_MS = 8_000
 /** 等待毫秒 */
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
+/** 当前时间戳（毫秒） */
+const nowMs = (): number => Date.now()
+
+/** 写入会话级搜索缓存 */
+const setSessionCache = (cache: SearchCache): void => {
+    sessionCache.value = cache
+}
+
 /** 顶层查询状态变体（单一刻度；布尔值均显式传入，避免后端/本地仓库默认口径差异） */
 type RootStatusVariant = { isDeleted: boolean; isGivenUp: boolean }
 
@@ -154,10 +162,12 @@ const useSearchEngine = () => {
     const dueTo = ref(initialState.dueTo ?? '')
     const includeNoDue = ref(initialState.includeNoDue === true)
 
-    let debounceTimer: ReturnType<typeof setTimeout> | undefined
-    let reloadQueued = false
-    let enumerateBusy = false
-    let enumResumeTimer: ReturnType<typeof setTimeout> | undefined
+    const debounceState: { timer: ReturnType<typeof setTimeout> | undefined } = { timer: undefined }
+    const reloadState = { queued: false }
+    const enumerateState = { busy: false }
+    const enumResumeState: { timer: ReturnType<typeof setTimeout> | undefined } = {
+        timer: undefined
+    }
 
     // @computed 顶层 + 子任务归并全量（渲染源；store map 变更自动联动）
     const flatTaskIds = computed<Set<string>>(() => {
@@ -216,12 +226,12 @@ const useSearchEngine = () => {
     // @method 关键词写入（200ms 去抖：仅延迟结果重算与子任务补拉；清空立即生效）
     const writeKeyword = (value: string) => {
         keyword.value = value
-        if (debounceTimer) clearTimeout(debounceTimer)
+        if (debounceState.timer) clearTimeout(debounceState.timer)
         if (!value.trim()) {
             debouncedKeyword.value = ''
             return
         }
-        debounceTimer = setTimeout(() => {
+        debounceState.timer = setTimeout(() => {
             debouncedKeyword.value = value
             void ensureChildrenOnce()
         }, 200)
@@ -229,7 +239,7 @@ const useSearchEngine = () => {
 
     // @method 清空关键词（立即重置）
     const clearKeyword = () => {
-        if (debounceTimer) clearTimeout(debounceTimer)
+        if (debounceState.timer) clearTimeout(debounceState.timer)
         keyword.value = ''
         debouncedKeyword.value = ''
     }
@@ -348,42 +358,46 @@ const useSearchEngine = () => {
     /** 子任务补拉（仅一次飞行；父集合缺失者；单父失败计数留待下次关键词重试） */
     const ensureChildrenOnce = async (): Promise<void> => {
         const cache = sessionCache.value
-        if (!cache || debouncedKeyword.value.trim() === '' || enumerateBusy) return
-        enumerateBusy = true
+        if (!cache || debouncedKeyword.value.trim() === '' || enumerateState.busy) return
+        enumerateState.busy = true
         enumerating.value = true
         enumFailures.value = 0
         enumRatePaused.value = false
         enumBudgetPaused.value = false
-        if (enumResumeTimer) {
-            clearTimeout(enumResumeTimer)
-            enumResumeTimer = undefined
+        if (enumResumeState.timer) {
+            clearTimeout(enumResumeState.timer)
+            enumResumeState.timer = undefined
         }
-        const startedAt = Date.now()
+        const startedAt = nowMs()
         try {
             const missing = [...cache.rootIds].filter((id) => !cache.enumeratedParents.has(id))
             if (missing.length === 0) return
-            let consecutiveRate = 0
-            let abort = false
-            let budgetExhausted = false
-            let cursor = 0
+            const loopState = {
+                consecutiveRate: 0,
+                abort: false,
+                budgetExhausted: false,
+                cursor: 0
+            }
             const size = Math.min(ENUMERATE_CONCURRENCY, missing.length)
             const run = async (): Promise<void> => {
-                while (cursor < missing.length && !abort) {
+                while (loopState.cursor < missing.length && !loopState.abort) {
                     // T770：单轮时间预算（大库下补拉是「每父一次整表读取」，无界会持续拖住搜索页）
-                    if (Date.now() - startedAt >= ENUMERATE_TIME_BUDGET_MS) {
-                        budgetExhausted = true
+                    if (nowMs() - startedAt >= ENUMERATE_TIME_BUDGET_MS) {
+                        loopState.budgetExhausted = true
                         break
                     }
-                    const parentId = missing[cursor]!
-                    cursor++
+                    const parentId = missing[loopState.cursor]!
+                    loopState.cursor++
                     try {
                         await loadChildrenOf(parentId)
-                        consecutiveRate = 0
+                        loopState.consecutiveRate = 0
                     } catch (err) {
                         const message = typeof err === 'string' ? err : String(err)
                         if (isRateLimitError(message)) {
-                            consecutiveRate += 1
-                            if (consecutiveRate >= RATE_PAUSE_THRESHOLD) abort = true
+                            loopState.consecutiveRate += 1
+                            if (loopState.consecutiveRate >= RATE_PAUSE_THRESHOLD) {
+                                loopState.abort = true
+                            }
                         } else {
                             enumFailures.value += 1
                         }
@@ -391,18 +405,18 @@ const useSearchEngine = () => {
                 }
             }
             await Promise.all(Array.from({ length: size }, () => run()))
-            if (abort) {
+            if (loopState.abort) {
                 enumRatePaused.value = true
-                enumResumeTimer = setTimeout(() => {
-                    enumResumeTimer = undefined
+                enumResumeState.timer = setTimeout(() => {
+                    enumResumeState.timer = undefined
                     void ensureChildrenOnce()
                 }, RATE_PAUSE_RESUME_MS)
-            } else if (budgetExhausted) {
+            } else if (loopState.budgetExhausted) {
                 // 本轮停下；未枚举的父任务仍在 missing 集合 ⇒ 下次关键词输入继续
                 enumBudgetPaused.value = true
             }
         } finally {
-            enumerateBusy = false
+            enumerateState.busy = false
             enumerating.value = false
         }
     }
@@ -497,8 +511,8 @@ const useSearchEngine = () => {
      * @description 无缓存 → 门禁加载；有缓存 → 后台换新集合（期间旧数据继续渲染，不闪屏）
      */
     const reloadRoots = async (): Promise<void> => {
-        if (reloadQueued) return
-        reloadQueued = true
+        if (reloadState.queued) return
+        reloadState.queued = true
         try {
             const nextIds = new Set<string>()
             try {
@@ -521,11 +535,11 @@ const useSearchEngine = () => {
                     }
                 })
             }
-            sessionCache.value = {
+            setSessionCache({
                 rootIds: nextIds,
                 childIds: carryChildIds,
                 enumeratedParents: carryEnumerated
-            }
+            })
             bumpRevision()
             error.value = ''
             firstLoading.value = false
@@ -533,7 +547,7 @@ const useSearchEngine = () => {
             // 就绪后若有待检关键词 → 自动补拉子任务（未就绪输入自动重放的一部分）
             if (debouncedKeyword.value.trim() !== '') void ensureChildrenOnce()
         } finally {
-            reloadQueued = false
+            reloadState.queued = false
         }
     }
 
@@ -580,8 +594,8 @@ const useSearchEngine = () => {
     onUnmounted(() => {
         appSubscriber.unsubscribe('RefreshData', onRefreshData)
         appSubscriber.unsubscribe('AddNewTaskId', onAddNewTaskId)
-        if (debounceTimer) clearTimeout(debounceTimer)
-        if (enumResumeTimer) clearTimeout(enumResumeTimer)
+        if (debounceState.timer) clearTimeout(debounceState.timer)
+        if (enumResumeState.timer) clearTimeout(enumResumeState.timer)
     })
 
     return {

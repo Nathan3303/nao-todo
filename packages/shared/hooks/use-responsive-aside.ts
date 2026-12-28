@@ -17,6 +17,11 @@ export const useResponsiveAside = (responsiveFlags: Ref<number>, responsiveType:
         visible.value = !visible.value
     }
 
+    // @method 设置可见性
+    const setVisible = (value: boolean) => {
+        visible.value = value
+    }
+
     // @returns
-    return { visible, isFloating, switchVisible }
+    return { visible, isFloating, switchVisible, setVisible }
 }

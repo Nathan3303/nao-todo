@@ -51,6 +51,15 @@ export const useDayViewport = ({ model, dayZoom, setDayZoom }: DayViewportDeps) 
     // —— 视口锚定（ADR §5.3 #12）：进入定位当前时间；缩放保持视口中心；禁 smooth；不持久化 scrollLeft ——
     const clamp = (value: number, min: number, max: number): number =>
         Math.min(Math.max(value, min), max)
+    const setRefValue = <T>(target: { value: T }, value: T): void => {
+        target.value = value
+    }
+    const setPendingCenterMin = (target: { min: number | null }, value: number | null): void => {
+        target.min = value
+    }
+    const setScrollLeft = (el: HTMLElement, value: number): void => {
+        el.scrollLeft = value
+    }
     /** 时间轴实宽（`.day-scroll` 内容宽）；未布局（jsdom）→ 0 */
     const axisWidth = (): number => scrollEl.value?.getBoundingClientRect().width ?? 0
     /** 当前视口中心对应的时间（分钟）；无法计算 → null */
@@ -61,19 +70,18 @@ export const useDayViewport = ({ model, dayZoom, setDayZoom }: DayViewportDeps) 
         if (!body || width <= 0 || viewport <= 0) return null
         return ((body.scrollLeft + viewport / 2) / width) * DAY_MINUTES
     }
-    let pendingCenterMin: number | null = null
+    const pendingCenter: { min: number | null } = { min: null }
     /** 缩放后把原视口中心写回（禁 smooth，避免与宽度变更竞态） */
     const restoreCenter = (): void => {
         const body = bodyEl.value
         const width = axisWidth()
         const viewport = body?.clientWidth ?? 0
-        const centerMin = pendingCenterMin
-        pendingCenterMin = null
+        const centerMin = pendingCenter.min
+        setPendingCenterMin(pendingCenter, null)
         if (!body || width <= 0 || viewport <= 0 || centerMin === null) return
-        body.scrollLeft = clamp(
-            (centerMin / DAY_MINUTES) * width - viewport / 2,
-            0,
-            width - viewport
+        setScrollLeft(
+            body,
+            clamp((centerMin / DAY_MINUTES) * width - viewport / 2, 0, width - viewport)
         )
         syncScrollLeft()
     }
@@ -150,9 +158,9 @@ export const useDayViewport = ({ model, dayZoom, setDayZoom }: DayViewportDeps) 
     // —— 缩放：写回（优先 entry 级 setter 以持久化；无 setter 时直改 ref） ——
     const applyZoom = (next: DayZoom): void => {
         if (next === dayZoom.value) return
-        pendingCenterMin = currentCenterMin()
+        setPendingCenterMin(pendingCenter, currentCenterMin())
         if (setDayZoom) setDayZoom(next)
-        else dayZoom.value = next
+        else setRefValue(dayZoom, next)
         void nextTick(restoreCenter)
     }
     const zoomIn = (): void => applyZoom(nextDayZoom(dayZoom.value))
@@ -190,7 +198,10 @@ export const useDayViewport = ({ model, dayZoom, setDayZoom }: DayViewportDeps) 
     // —— C7 裁切渐隐遮罩（滚动容器之外；rAF 合并，仅该侧有可滚内容时显示） ——
     const showStartFade = ref(false)
     const showEndFade = ref(false)
-    let fadeRaf = 0
+    const fadeState = { raf: 0 }
+    const setFadeRaf = (target: { raf: number }, value: number): void => {
+        target.raf = value
+    }
     const updateFades = (): void => {
         const el = bodyEl.value
         if (!el) return
@@ -200,12 +211,15 @@ export const useDayViewport = ({ model, dayZoom, setDayZoom }: DayViewportDeps) 
     const onBodyScroll = (): void => {
         // R11 / AC8c：滚动帧内**只读** `scrollLeft`（纯属性，不做布局读取）⇒ 与遮罩同帧 rAF 批处理
         syncScrollLeft()
-        if (fadeRaf) return
-        fadeRaf = requestAnimationFrame(() => {
-            fadeRaf = 0
-            syncScrollLeft()
-            updateFades()
-        })
+        if (fadeState.raf) return
+        setFadeRaf(
+            fadeState,
+            requestAnimationFrame(() => {
+                setFadeRaf(fadeState, 0)
+                syncScrollLeft()
+                updateFades()
+            })
+        )
     }
 
     // —— 挂载：一次测量 + 视口定位 + 遮罩；resize 只重测容器宽（AC6：档位值 k 不被 resize 改写） ——
@@ -235,7 +249,7 @@ export const useDayViewport = ({ model, dayZoom, setDayZoom }: DayViewportDeps) 
     )
     onUnmounted(() => {
         resizeObserver?.disconnect()
-        if (fadeRaf) cancelAnimationFrame(fadeRaf)
+        if (fadeState.raf) cancelAnimationFrame(fadeState.raf)
     })
 
     return {

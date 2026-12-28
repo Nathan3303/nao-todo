@@ -247,9 +247,18 @@ export const useTasksLoader = (taskUseCase: TaskUseCase, originalGetOptions?: Ge
         states.lastGetOptions = {}
     }
 
+    /**
+     * 更新加载器状态
+     * @param mutator 在加载器内部执行的写入回调
+     */
+    const update = (mutator: (states: UseTasksLoaderStates) => void): void => {
+        mutator(states)
+    }
+
     // @returns
     return {
         states,
+        update,
         load,
         loadAndPush,
         loadAndReplace,

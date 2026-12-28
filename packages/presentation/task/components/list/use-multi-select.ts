@@ -45,6 +45,13 @@ export default (props: TaskListProps, emit: TaskListEmits) => {
         selectRange.end = selectRange.original
     }
 
+    // @method 重置多选范围到指定行
+    const resetRange = (idx: number) => {
+        selectRange.original = idx
+        selectRange.start = idx
+        selectRange.end = idx
+    }
+
     // @method 判断是否是选中范围内
     const isInMultiSelectRange = (idx: number) => {
         return idx >= selectRange.start && idx <= selectRange.end
@@ -56,6 +63,7 @@ export default (props: TaskListProps, emit: TaskListEmits) => {
         isMultiSelecting,
         showMultiSelectPanel,
         clearMultiSelect,
-        isInMultiSelectRange
+        isInMultiSelectRange,
+        resetRange
     }
 }

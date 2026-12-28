@@ -11,6 +11,10 @@ import { notifyTaskError } from '../../utils/error-message'
 
 export const TASK_KANBAN_CONTEXT_KEY = Symbol('TASK_KANBAN_CONTEXT_KEY')
 
+const incrementValue = (target: { value: number }) => {
+    target.value += 1
+}
+
 const useKanban = (props: TaskKanbanProps, emit: TaskKanbanEmits) => {
     // @state 正在更新的任务 ID 集合
     const updatingTaskIds = reactive<Set<TaskViewObject['id']>>(new Set())
@@ -61,8 +65,8 @@ const useKanban = (props: TaskKanbanProps, emit: TaskKanbanEmits) => {
 
     // @hook 刷新 key
     const refreshKey = ref(1)
-    const { run: startRefreshKeyIncrement, stop: stopRefreshKeyIncrement } = useMinuteTask(
-        () => (refreshKey.value += 1)
+    const { run: startRefreshKeyIncrement, stop: stopRefreshKeyIncrement } = useMinuteTask(() =>
+        incrementValue(refreshKey)
     )
 
     // @watch 重置规则（R-C）：刷新 / 筛选变化 / 排序变化 ⇒ 各列回第 1 页

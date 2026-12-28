@@ -1,6 +1,10 @@
 import { useMinuteTask } from '@nao-todo/shared/hooks'
 import { ref, watch } from 'vue'
 
+const setRefValue = <T>(target: { value: T }, value: T): void => {
+    target.value = value
+}
+
 export const useAutoChangeTheme = (defaultIsAutoChange: boolean) => {
     // @state 当前主题标记 - 0: 日间 | 1: 夜间
     const themeFlag = ref<number>(0)
@@ -12,7 +16,7 @@ export const useAutoChangeTheme = (defaultIsAutoChange: boolean) => {
     const checkTime = () => {
         const hour = new Date().getHours()
         const isInRange = hour >= 6 && hour < 18
-        themeFlag.value = isInRange ? 0 : 1
+        setRefValue(themeFlag, isInRange ? 0 : 1)
     }
 
     // @hook 分钟任务
